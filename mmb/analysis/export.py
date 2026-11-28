@@ -885,6 +885,10 @@ def add_calib_numbers(num: "Numbers", calib_dir: Path, figs: Path | None = None)
                 v = r.get(f"{mod}_{col}")
                 num.add(["ECalibTraj", key, nm, suf], "n/a" if pd.isna(v) else f"{float(v):.1f}",
                         f"{lab}: {mod}-only crossing share (%){'' if col == 'cr' else ', Wilson 95% CI ' + col}")
+            c = r.get(f"{mod}_close_med")
+            if c is not None and not pd.isna(c):
+                num.add(["ECalibTraj", key, nm, "Close"], f"{float(c):.2f}",
+                        f"{lab}: median closest approach of {mod}-only runs (min signed margin / anchor margin)")
             m = r.get(f"{mod}_mag_med")
             if m is not None and not pd.isna(m):
                 num.add(["ECalibTraj", key, nm, "Mag"], f_smart(float(m), 4), f"{lab}: median magnitude of {mod}-only smallest crossings")

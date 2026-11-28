@@ -16,7 +16,7 @@ Usage::
     python -m mmb.analysis.calibration analyze runs/CALIB/s0 runs/CALIB/s1 ... --out results/calib [--final CALIB_s3]
 
 Outputs of analyze: <out>/trajectory.csv (one row per step and scope: pooled and per task; columns TRAJ_COLUMNS)
-and <out>/calib-trajectory.pdf (plot_trajectory: the steps in the (w_img, w_txt) plane and the two crossing shares).
+and <out>/calib-trajectory.pdf (plot_trajectory: per step the two crossing shares and the closest approach).
 """
 from __future__ import annotations
 
@@ -45,7 +45,9 @@ ALPHA = 0.05
 TRAJ_COLUMNS = ["step", "label", "exp_id", "w_img", "w_txt", "scope", "pairs",
                 "text_k", "text_n", "text_cr", "text_lo", "text_hi",
                 "image_k", "image_n", "image_cr", "image_lo", "image_hi",
-                "text_only", "image_only", "p_mcnemar", "balanced", "text_mag_med", "image_mag_med", "final"]
+                "text_only", "image_only", "p_mcnemar", "balanced", "text_mag_med", "image_mag_med",
+                "text_close_q1", "text_close_med", "text_close_q3", "image_close_q1", "image_close_med", "image_close_q3",
+                "final"]
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +115,11 @@ def step_rows(df: pd.DataFrame, step: int, label: str, final: bool = False) -> l
         tl, th = wilson(tk, n)
         il, ih = wilson(ik, n)
         mag = lambda x: float(x["magnitude"].dropna().median()) if "magnitude" in x and x["magnitude"].notna().any() else float("nan")
+
+        def close(x: pd.DataFrame) -> list[float]:          # closest approach (collect "closest"): quartiles over runs
+            v = x["closest"].dropna().astype(float) if "closest" in x else pd.Series(dtype=float)
+            return [float(v.quantile(q)) for q in (0.25, 0.5, 0.75)] if len(v) else [float("nan")] * 3
+        tq, iq = close(t.loc[both]), close(i.loc[both])
         rows.append(dict(step=step, label=label, exp_id=";".join(sorted(set(d["exp_id"].dropna().astype(str)))),
                          w_img=_mode(d["w_img"]) if "w_img" in d else float("nan"),
                          w_txt=_mode(d["w_txt"]) if "w_txt" in d else float("nan"), scope=scope, pairs=n,
@@ -120,7 +127,9 @@ def step_rows(df: pd.DataFrame, step: int, label: str, final: bool = False) -> l
                          image_k=ik, image_n=n, image_cr=100 * ik / n if n else float("nan"), image_lo=100 * il,
                          image_hi=100 * ih, text_only=mc["b_ref_only"], image_only=mc["c_arm_only"], p_mcnemar=mc["p"],
                          balanced=bool(mc["p"] >= ALPHA) if mc["p"] == mc["p"] else False,
-                         text_mag_med=mag(t.loc[both]), image_mag_med=mag(i.loc[both]), final=final))
+                         text_mag_med=mag(t.loc[both]), image_mag_med=mag(i.loc[both]),
+                         text_close_q1=tq[0], text_close_med=tq[1], text_close_q3=tq[2],
+                         image_close_q1=iq[0], image_close_med=iq[1], image_close_q3=iq[2], final=final))
     return rows
 
 
@@ -151,51 +160,47 @@ def _fmt_w(v: float) -> str:
 
 
 def plot_trajectory(traj: pd.DataFrame, out: Path | str) -> Path:
-    """Greyscale two-panel figure of the pooled rows: (a) the steps in the (w_img, w_txt) plane, arrows in step order,
-    filled = balanced (McNemar p >= 0.05), star = final; (b) text-only and image-only crossing share per step with
-    Wilson 95% intervals and the McNemar p above each step."""
+    """Two-panel figure of the pooled rows, one x position per step (tick: step and w_img/w_txt):
+    (a) text-only and image-only crossing share with Wilson 95% intervals, exact McNemar p above each step;
+    (b) closest approach of the runs (min signed margin / anchor margin: 1 = anchor, 0 = border, < 0 = crossed),
+    median with interquartile range. Text dark/solid/circles, image grey/dashed/squares (greyscale-safe)."""
     t = traj[traj["scope"] == "pooled"].sort_values("step")
     plt.rcParams.update({"pdf.fonttype": 42, "ps.fonttype": 42, "font.size": 7, "axes.linewidth": 0.6})
-    fig, (a, b) = plt.subplots(1, 2, figsize=(6.8, 2.5), gridspec_kw={"width_ratios": [1, 1.4]})
-    x, y = t["w_img"].to_numpy(float), t["w_txt"].to_numpy(float)
-    for k in range(1, len(t)):
-        if np.isfinite([x[k - 1], y[k - 1], x[k], y[k]]).all() and (x[k - 1], y[k - 1]) != (x[k], y[k]):
-            a.annotate("", xy=(x[k], y[k]), xytext=(x[k - 1], y[k - 1]),
-                       arrowprops=dict(arrowstyle="->", color="0.45", lw=0.8, shrinkA=4, shrinkB=4))
-    for r, xi, yi in zip(t.itertuples(), x, y):
-        a.scatter([xi], [yi], s=46 if r.final else 22, marker="*" if r.final else "o",
-                  facecolors="0.1" if r.balanced else "white", edgecolors="0.1", linewidths=0.8, zorder=3)
-        a.annotate(str(r.step), (xi, yi), textcoords="offset points", xytext=(5, 4), fontsize=6.5)
-    if np.all(x[np.isfinite(x)] > 0) and np.all(y[np.isfinite(y)] > 0) and np.isfinite(x).any():
-        a.set_xscale("log", base=2)
-        a.set_yscale("log", base=2)
-        from matplotlib.ticker import FuncFormatter, LogLocator
-        for ax_ in (a.xaxis, a.yaxis):
-            ax_.set_major_locator(LogLocator(base=2, subs=(1.0, 1.5)))
-            ax_.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
-            ax_.set_minor_formatter(FuncFormatter(lambda v, _: ""))
-        a.margins(0.25)
-    a.set_xlabel("image weight $w_{img}$")
-    a.set_ylabel("text weight $w_{txt}$")
-    a.set_title("(a) weights per step (filled: balanced)", fontsize=7, loc="left")
-    a.grid(True, color="0.9", linewidth=0.4)
-    s = t["step"].to_numpy()
-    for col, lab, ls, mk, off in (("text", "text-only", "-", "o", -0.06), ("image", "image-only", "--", "s", 0.06)):
+    fig, (a, b) = plt.subplots(1, 2, figsize=(6.8, 2.4))
+    s = t["step"].to_numpy(float)
+    style = (("text", "text-only", "-", "o", "0.1", -0.08), ("image", "image-only", "--", "s", "0.55", 0.08))
+    for col, lab, ls, mk, c, off in style:
         v = t[f"{col}_cr"].to_numpy(float)
         err = np.clip(np.vstack([v - t[f"{col}_lo"].to_numpy(float), t[f"{col}_hi"].to_numpy(float) - v]), 0, None)
-        b.errorbar(s + off, v, yerr=err, color="0.1" if col == "text" else "0.5", linestyle=ls, marker=mk,
-                   markersize=3, linewidth=0.9, elinewidth=0.6, capsize=1.5, label=lab)
+        a.errorbar(s + off, v, yerr=err, color=c, linestyle=ls, marker=mk, markersize=3.5, linewidth=0.9,
+                   elinewidth=0.7, capsize=2, label=lab)
+        if f"{col}_close_med" in t:
+            m = t[f"{col}_close_med"].to_numpy(float)
+            e = np.clip(np.vstack([m - t[f"{col}_close_q1"].to_numpy(float), t[f"{col}_close_q3"].to_numpy(float) - m]),
+                        0, None)
+            b.errorbar(s + off, m, yerr=e, color=c, linestyle=ls, marker=mk, markersize=3.5, linewidth=0.9,
+                       elinewidth=0.7, capsize=2, label=lab)
     for r in t.itertuples():
         if r.p_mcnemar == r.p_mcnemar:
-            b.annotate(f"p={r.p_mcnemar:.2g}", (r.step, 103), fontsize=5.5, ha="center", va="bottom")
-    b.set_xticks(s)
-    b.set_xticklabels([f"{r.step}\n{_fmt_w(r.w_img)}/{_fmt_w(r.w_txt)}" for r in t.itertuples()], fontsize=6)
-    b.set_xlabel("step ($w_{img}$/$w_{txt}$)")
-    b.set_ylabel("runs crossed (%)")
-    b.set_ylim(0, 112)
-    b.set_title("(b) crossing share, Wilson 95%; exact McNemar p", fontsize=7, loc="left")
-    b.grid(True, axis="y", color="0.9", linewidth=0.4)
-    b.legend(fontsize=6, frameon=False, loc="lower right")
+            a.annotate(f"p={r.p_mcnemar:.2g}", (r.step, 103), fontsize=5.5, ha="center", va="bottom")
+    a.set_ylim(0, 112)
+    a.set_ylabel("runs crossed (%)")
+    a.set_title("(a) crossing share, Wilson 95%; exact McNemar p", fontsize=7, loc="left")
+    b.axhline(0, color="0.3", linewidth=0.6)
+    b.axhline(1, color="0.75", linewidth=0.5, linestyle=":")
+    b.annotate("border", (0.01, 0), xycoords=("axes fraction", "data"), fontsize=5.5, va="bottom", color="0.3")
+    b.annotate("anchor", (0.01, 1), xycoords=("axes fraction", "data"), fontsize=5.5, va="bottom", color="0.5")
+    b.set_ylim(-0.6, 1.15)
+    b.set_ylabel("closest approach ($g_{min}/g_0$)")
+    b.set_title("(b) closest approach per run, median and IQR", fontsize=7, loc="left")
+    for ax in (a, b):
+        ax.set_xticks(s)
+        ax.set_xticklabels([f"{r.step}\n{_fmt_w(r.w_img)}/{_fmt_w(r.w_txt)}" for r in t.itertuples()], fontsize=6)
+        ax.set_xlim(s.min() - 0.5, s.max() + 0.5) if len(s) else None
+        ax.set_xlabel("step ($w_{img}$/$w_{txt}$)")
+        ax.grid(True, axis="y", color="0.9", linewidth=0.4)
+        ax.spines[["top", "right"]].set_visible(False)
+    a.legend(fontsize=6, frameon=False, loc="upper left")
     fig.tight_layout(pad=0.4)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

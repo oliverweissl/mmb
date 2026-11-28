@@ -11,7 +11,8 @@ def runs(exp, w_img, w_txt, text_cross, image_cross, task="pope"):
     for i, (tc, ic) in enumerate(zip(text_cross, image_cross)):
         for arm, c in ((cal.TEXT_ARM, tc), (cal.IMAGE_ARM, ic)):
             rows.append(dict(exp_id=exp, arm=arm, task=task, sut="qwen", cell_id=f"c{i}", rng_seed=0, crossed=bool(c),
-                             magnitude=0.1 * (i + 1) if c else float("nan"), w_img=w_img, w_txt=w_txt))
+                             magnitude=0.1 * (i + 1) if c else float("nan"), w_img=w_img, w_txt=w_txt,
+                             closest=-0.1 if c else 0.5))
     return pd.DataFrame(rows)
 
 
@@ -24,6 +25,7 @@ def test_step_rows_hand_computed():
     assert r["balanced"] is False and r["text_cr"] == 20 and r["image_cr"] == 90
     assert r["text_lo"] < 20 < r["text_hi"] and (r["w_img"], r["w_txt"]) == (1.0, 1.0)
     assert r["text_mag_med"] == pytest.approx(0.15)
+    assert r["text_close_med"] == pytest.approx(0.5) and r["image_close_med"] == pytest.approx(-0.1)
 
 
 def test_trajectory_order_scopes_and_final(tmp_path):

@@ -124,7 +124,7 @@ def montage(df: pd.DataFrame, arm: str, out: Path, n: int = 6) -> None:
     fig.suptitle(f"{ARMS.get(arm, arm)}: smallest crossings (bottom)\nvs unedited input (top); red = edited question",
                  fontsize=9, x=0.01, ha="left")
     fig.tight_layout()
-    fig.subplots_adjust(hspace=0.45)
+    fig.subplots_adjust(hspace=0.45, bottom=0.09)
     fig.savefig(out / f"montage_{arm}.png", dpi=130)
     plt.close(fig)
 

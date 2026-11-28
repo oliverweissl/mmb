@@ -58,7 +58,7 @@ ID_COLUMNS = ["exp_id", "arm", "task", "sut", "cell_id", "rng_seed", "seed_idx",
 CROSS_COLUMNS = [
     "budget", "evals_total", "evals_in_budget", "complete", "anchor_source",
     "crossed", "crossed_at_gen0", "first_cross_eval", "first_cross_gen", "first_cross_eval_nocache", "n_cross_evals",
-    "label_flip", "floor_nats", "reached_band", "img_mag_at_cross", "txt_mag_at_cross",
+    "label_flip", "floor_nats", "reached_band", "img_mag_at_cross", "txt_mag_at_cross", "closest",
 ]
 MIN_COLUMNS = [
     "min_found", "min_within_budget", "min_eval_idx", "min_confirmed", "magnitude", "mag_image", "mag_text",
@@ -140,6 +140,10 @@ def evaluate_trace(
         "crossed_at_gen0": bool(crossing[gen == 0].any()),
         "label_flip": bool(flips.any()),
         "floor_nats": float(np.nanmin(np.abs(g))) if len(g) and not np.all(np.isnan(g)) else float("nan"),
+        # closest approach: min over the run of sign(g0) g / |g0| (1 = anchor, 0 = border, < 0 = crossed)
+        "closest": (float(np.nanmin(anchor_sign * g) / abs(anchor_g_val))
+                    if source != "assumed_class_a" and anchor_g_val != 0 and len(g) and not np.all(np.isnan(g))
+                    else float("nan")),
         "n_cross_evals": int(crossing.sum()),
         "anchor_source": source,
         "anchor_g": anchor_g_val if source != "assumed_class_a" else float("nan"),
@@ -501,6 +505,7 @@ def load_run(
         "label_flip": res["label_flip"],
         "floor_nats": res["floor_nats"],
         "reached_band": res["reached_band"],
+        "closest": res["closest"],
         "img_mag_at_cross": at_cross("diag_img_rms"),
         "txt_mag_at_cross": at_cross("diag_txt_cosdist"),
         "anchor_g": res["anchor_g"],
