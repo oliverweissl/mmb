@@ -35,4 +35,4 @@ Replication package, not a library; run everything from the repository root.
 
 ## Licences
 
-LICENSE (PolyForm Noncommercial 1.0.0).
+MIT, see LICENSE.
