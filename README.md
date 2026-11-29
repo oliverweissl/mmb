@@ -70,7 +70,7 @@ mmb-evolve configs/generated/MAIN/<config>.yaml --device cuda
 #   = python -m mmb.runners.run_boundary_test <config> --device cuda
 ```
 
-The matrix runs strictly serially and resumably with `scripts/run_queue.sh configs/generated/<EXP>`. Every task, model and method uses the same seed inputs, rng seeds and budget (30 x 50 = 1,500 model calls). Weight calibration: `python -m mmb.analysis.calibration configs|analyze` (EXP_SETUP.md, section 5).
+The matrix runs strictly serially and resumably with `scripts/run_queue.sh configs/generated/<EXP>`. Every task, model and method uses the same seed inputs, rng seeds and budget (30 x 50 = 1,500 model calls). Weight calibration: to be rewritten (docs/CALIBRATION_HANDOVER_2026-11-29.md).
 
 ## What a run produces
 

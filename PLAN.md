@@ -4,7 +4,7 @@
 > by the paper's scope and then superseded by the continuous design (docs/METHODOLOGY_REVIEW_2026-11-28.md): one
 > real-valued genotype per input, a continuous VQGAN-latent image block (DCT basis, no re-quantisation) and a
 > question-pool text block (validated whole questions), weighted per modality (w_img, w_txt) and calibrated
-> (`mmb.analysis.calibration`). Tasks: ImageNet pairs and POPE; SUTs: Qwen3.5-4B, InternVL3.5-4B, Ministral-3-3B;
+> (docs/CALIBRATION_HANDOVER_2026-11-29.md). Tasks: ImageNet pairs and POPE; SUTs: Qwen3.5-4B, InternVL3.5-4B, Ministral-3-3B;
 > methods: MMBA, MIMICRY-style, DeepJanus-style and three ablations under one balanced budget (30 x 50).
 > StyleGAN, the integer codebook ladder, the MLM-synonym / typo / homoglyph text stack, the random/GA/NSGA-II/hill-climber
 > arms and LLaVA were removed. Current state and open items: PROGRESS.md; recipe: EXP_SETUP.md.

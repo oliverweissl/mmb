@@ -6,7 +6,6 @@
                                     bootstrap bands, LaTeX tables
 * :mod:`mmb.analysis.paired`      -- cell-cluster bootstrap, primary comparisons (MMBA vs MIMICRY-style / DeepJanus-style)
 * :mod:`mmb.analysis.plots`       -- crossing-share-vs-budget figure
-* :mod:`mmb.analysis.calibration` -- (w_img, w_txt) calibration: step configs, trajectory table and figure
 * :mod:`mmb.analysis.export`      -- results -> paper (tables, figures, numbers.tex)
 
 All of it is CPU-only (numpy / pandas / scipy / matplotlib).

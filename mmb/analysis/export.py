@@ -4,8 +4,6 @@ Usage::
 
     python -m mmb.analysis.export results/main.csv --paper ../paper_repo [--validity results/validity_main.csv]
         [--runs-root runs/MAIN] [--ref a0_directed] [--grid-suts qwen,internvl,ministral] [--n-boot 10000]
-        [--calib <dir with trajectory.csv>]
-
 (scripts/analysis/export_to_paper.sh runs collect + validity first and then calls this.)
 
 Design (continuous genotype, 2026-11-28): arms a0 (MMBA, the method), a5 (MIMICRY-style), a9 (DeepJanus-style) and
@@ -26,7 +24,7 @@ Written under <paper>/generated/:
   tables/arm_main.tex arm_cost.tex arm_ablation.tex   RQ tables (with --validity)
   tables/agree.tex, EAgree macros              greedy agreement and re-verification (only with --agree)
   tables/human_validity.tex                    human validity (only with --human-validity)
-  figures/crossing-curve.pdf predictor-main.pdf gallery.pdf calib-trajectory.pdf (with --calib)
+  figures/crossing-curve.pdf predictor-main.pdf gallery.pdf
   numbers.tex numbers_map.csv                  one macro per headline number; names have no digits
 Every table file holds one adjustbox-wrapped tabular; captions stay in the paper.
 """
@@ -857,51 +855,6 @@ class UnbalancedExport(SystemExit):
 
 
 
-_NUM_WORDS = ("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
-              "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty")
-
-
-def step_word(k: int) -> str:
-    """Digit-free macro part for a step number (LaTeX macro names cannot hold digits)."""
-    return _NUM_WORDS[k] if 0 <= k < len(_NUM_WORDS) else "Step" + "".join(_NUM_WORDS[int(c)] for c in str(k))
-
-
-def add_calib_numbers(num: "Numbers", calib_dir: Path, figs: Path | None = None) -> None:
-    """ECalibTraj*: the weight calibration (mmb.analysis.calibration) from <calib_dir>/trajectory.csv, pooled rows:
-    ECalibTraj<Step|Final><Text|Image><Cr|Lo|Hi|Close|Mag>, ...P (paired Wilcoxon), ...Pairs, ...WImg, ...WTxt (step words = the step
-    number spelled out; the adopted step is 'Final'); figures/calib-trajectory.pdf via calibration.plot_trajectory."""
-    traj = Path(calib_dir) / "trajectory.csv"
-    if not traj.exists():
-        logger.warning("calibration: no %s", traj)
-        return
-    tj = pd.read_csv(traj)
-    pooled = tj[tj["scope"].astype(str) == "pooled"] if "scope" in tj else tj
-    for _, r in pooled.iterrows():
-        fin = str(r.get("final", "")).lower() in ("true", "1", "1.0")
-        key = "Final" if fin else step_word(int(r["step"]))
-        lab = f"calibration step {r['step']} ({r.get('label', '')})"
-        for mod, nm in (("text", "Text"), ("image", "Image")):
-            for col, suf in (("cr", "Cr"), ("lo", "Lo"), ("hi", "Hi")):
-                v = r.get(f"{mod}_{col}")
-                num.add(["ECalibTraj", key, nm, suf], "n/a" if pd.isna(v) else f"{float(v):.1f}",
-                        f"{lab}: {mod}-only crossing share (%){'' if col == 'cr' else ', Wilson 95% CI ' + col}")
-            c = r.get(f"{mod}_close_med")
-            if c is not None and not pd.isna(c):
-                num.add(["ECalibTraj", key, nm, "Close"], f"{float(c):.2f}",
-                        f"{lab}: median closest approach of {mod}-only runs (min signed margin / anchor margin)")
-            m = r.get(f"{mod}_mag_med")
-            if m is not None and not pd.isna(m):
-                num.add(["ECalibTraj", key, nm, "Mag"], f_smart(float(m), 4), f"{lab}: median magnitude of {mod}-only smallest crossings")
-        num.add(["ECalibTraj", key, "P"], f_p(float(r["p_wilcoxon"])), f"{lab}: paired Wilcoxon p of the closest approach, text-only vs image-only")
-        num.add(["ECalibTraj", key, "Pairs"], str(int(r["pairs"])), f"{lab}: matched pairs")
-        for col, nm in (("w_img", "WImg"), ("w_txt", "WTxt")):
-            if col in r and not pd.isna(r[col]):
-                num.add(["ECalibTraj", key, nm], f"{float(r[col]):g}", f"{lab}: block weight {col}")
-    if figs is not None and len(pooled):
-        from mmb.analysis.calibration import plot_trajectory
-        plot_trajectory(tj, Path(figs) / "calib-trajectory.pdf")
-
-
 def check_balance(df: pd.DataFrame, grid_suts=GRID_SUTS) -> dict:
     """Balanced-design guard (user rule: every model x task gets the same methods, seeds and seed inputs).
     Every (task, SUT) cell of the grid must hold the same set of (arm, rng seed) blocks, each over the same seed
@@ -962,7 +915,7 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
            figures: bool = True, agree: list[Path] | None = None,
            transfer: list[Path] | None = None, human: Path | None = None,
            planned: Path | None = None, omit_arms: frozenset = frozenset(), legacy: dict | None = None,
-           calib: Path | None = None, modswap: list[Path] | None = None) -> Numbers:
+           modswap: list[Path] | None = None) -> Numbers:
     from mmb.analysis import gallery, plots
 
     gen = Path(paper) / "generated"
@@ -1140,8 +1093,6 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
                 add_teaser_numbers(num, gallery.teaser_facts(examples, runs_root=runs_root))
             except FileNotFoundError as e:
                 logger.warning("gallery skipped: %s", e)
-    if calib is not None:
-        add_calib_numbers(num, Path(calib), figs if figures else None)
     if modswap:
         from mmb.analysis import modality_swap as msw
         md = msw.load(modswap)
@@ -1189,7 +1140,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-figures", action="store_true")
     ap.add_argument("--omit-arms", default=",".join(sorted(PAPER_OMIT_ARMS)),
                     help="arm prefixes kept in the data but omitted from the paper (default: %(default)s; '' = none)")
-    ap.add_argument("--calib", type=Path, default=None, help="calibration output dir with trajectory.csv (ECalibTraj* macros)")
     ap.add_argument("--modswap", type=Path, nargs="*", default=None, help="scripts/modality_swap.py CSVs (EModSwap*, modality-swap.pdf)")
     ap.add_argument("--legacy", action="store_true",
                     help="also keep the macros of omitted arms from a full export (verbatim, listed in legacy_macros.txt)")
@@ -1206,7 +1156,7 @@ def main(argv: list[str] | None = None) -> int:
             (Path(tmp) / "main.tex").write_text("")
             full = export(args.csv, Path(tmp), figures=False, **kw)
             legacy = {r["macro"]: (r["value"], r["description"]) for r in full.rows}
-    num = export(args.csv, args.paper, figures=not args.no_figures, omit_arms=omit, legacy=legacy, calib=args.calib, modswap=args.modswap, **kw)
+    num = export(args.csv, args.paper, figures=not args.no_figures, omit_arms=omit, legacy=legacy, modswap=args.modswap, **kw)
     logger.info("wrote %d macros to %s", len(num.rows), args.paper / "generated")
     return 0
 

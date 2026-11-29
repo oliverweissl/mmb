@@ -3,7 +3,6 @@
 #   scripts/analysis/run_analysis.sh <runs_root> <exp_id> [ref_arm=a0_directed]
 # Writes results/<exp_id>.csv, results/tables/<exp_id>/* (summary, curve, paired vs the reference incl. the
 # smallest-crossing magnitude), results/figures/<exp_id>_crossing_curve.pdf.
-# Calibration of (w_img, w_txt): python -m mmb.analysis.calibration analyze <step runs or CSVs ...> --out results/calib
 set -euo pipefail
 PY="${PYTHON:-python}"
 ROOT="${1:?runs root}"; EXP="${2:?exp id}"; REF="${3:-a0_directed}"

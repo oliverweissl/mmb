@@ -41,6 +41,6 @@ secondary: calls to the first crossing, smallest-crossing magnitude (Wilcoxon on
   protected words, dictionary words, meaning rules; `scripts/build_question_pool.py`, review sheet
   `docs/figs/text_pool/review.html`). Image: continuous latent edits, no re-quantisation.
 - Weights (w_img, w_txt) start at (1, 1) and are calibrated on held-out items so that text-only and image-only cross
-  about equally often (EXP_SETUP.md section 5; `mmb.analysis.calibration`).
+  about equally often (docs/CALIBRATION_HANDOVER_2026-11-29.md).
 - Validity proxies (`mmb.validity`): LPIPS, CLIP/DINO cosine, SSIM, MiniLM distance and word edit distance of the
   question; descriptive until calibrated against the human study.

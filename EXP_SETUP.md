@@ -38,15 +38,7 @@ SUT answers the unedited input with a margin of at least 1 nat). The lists hold 
   by the manipulator; the optimizer never sees them.
 
 ## 5. Calibration of (w_img, w_txt)
-Each step runs the text-only (a6), image-only (a7) and MMBA (a0) arms on the calibration items, all SUTs, rng seed 0,
-full budget. Target: text-only and image-only cross about equally often (exact McNemar on matched pairs, p >= 0.05),
-both mostly crossing; raise w_txt before lowering w_img.
-```
-python -m mmb.analysis.calibration configs --base '<a6/a7/a0 YAMLs>' --step <name> --w-img X --w-txt Y
-scripts/run_queue.sh configs/generated/CALIB/<name>
-python -m mmb.analysis.calibration analyze runs/CALIB/<step1> runs/CALIB/<step2> ... --out results/calib --final CALIB_<adopted>
-```
-Outputs: `results/calib/trajectory.csv`, `calib-trajectory.pdf`; the export turns them into ECalibTraj* macros.
+To be rewritten: see docs/CALIBRATION_HANDOVER_2026-11-29.md (the first implementation was removed on 2026-11-29).
 
 ## 6. Matrix (MAIN)
 | tasks | SUTs | methods | rng seeds | budget |

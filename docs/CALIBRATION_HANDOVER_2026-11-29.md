@@ -23,10 +23,10 @@ Find the block weights w_img and w_txt, on a **continuous scale**, by **binary s
 3. **Do only the requested work.** No extra validity sweeps or unrequested model runs. Run models on the GPU, sized to fit next to the run queue.
 4. **Always push paper changes after committing.**
 
-## Data that exists
-- `runs/CALIB/w1.0_1.0`: complete. 48 runs each for a6, a7 and a0 (a0 = full MMBA). Configs are in configs/generated/CALIB/w1.0_1.0.
-- `runs/CALIB/w2.0_2.0`: running in C2's queue (started about 11:20). As of 14:30 only the Qwen runs had finished, and the queue was still on Qwen.
-- On matched Qwen cells, w=1 and w=2 gave the same crossings (text 0/16, image 1/12, MMBA 1/8). For the image arm, the median share of the anchor margin it closes is higher at w=2 (ImageNet 0.37 -> 0.59).
+## Data
+None. runs/CALIB and configs/generated/CALIB were deleted on 2026-11-29; the w=2 queue was stopped. For reference only, from the deleted data:
+- At (1, 1), all 3 models: text-only 7/48, image-only 7/48, full MMBA 13/48 crossed.
+- On matched Qwen cells, w=2 gave the same crossings as w=1.
 
 ## Check before the rewrite: does w_txt do anything?
 At w_txt=2, Qwen text-only runs on 8 of 16 cells closed exactly the same share of the anchor margin as at w_txt=1 (for example 0.758 = 0.758; listed per cell in the session table), and every cell crossed equally. That suggests the text weight is capped by the question pool: pool distances only go up to d_max 0.25, so a larger w_txt may reach no new questions. Verify how question_pool applies w_txt (C1's operator) before spending more compute on text steps.
@@ -35,4 +35,5 @@ At w_txt=2, Qwen text-only runs on 8 of 16 cells closed exactly the same share o
 - mmb: scripts/make_calib_round.py, scripts/analysis/calib_round_quick.py, calib_wimg_check.py, calib_wimg_bisect.py, calib_strength_curve.py, scripts/calib_bisect.py.
 - mmb: docs/figs/calib/{w1.0_1.0, wimg_check, wimg_bisect, strength}.
 - Paper: commit dfdf489 reverted (d86eacb, pushed). The paper is back to its earlier step-1 trajectory figure from C1/C2's export.
-- Kept: runs and configs under runs/CALIB and configs/generated/CALIB (data, plus C2's running queue), and the unrelated content-block prototype.
+- Run data and configs: runs/CALIB and configs/generated/CALIB deleted; C2's w=2 queue stopped.
+- Kept: the unrelated content-block prototype.
