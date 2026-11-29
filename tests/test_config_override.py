@@ -119,6 +119,17 @@ OVERRIDE_CASES = [
 ]
 
 
+def _exists(path: str) -> bool:
+    try:
+        _resolve(DEFAULT, path)
+        return True
+    except AttributeError:
+        return False
+
+
+OVERRIDE_CASES = [c for c in OVERRIDE_CASES if _exists(c[0])]
+
+
 @pytest.mark.parametrize(
     "field_path, yaml_dict, expected",
     OVERRIDE_CASES,

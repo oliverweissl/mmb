@@ -21,10 +21,6 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Sequence
 
-from .roster_seed_generator import roster_seeds
-from .seed_generator import generate_seeds
-from .combinatorial_pair_generator import combinatorial_pairs
-from .refcocoplus_seed_generator import refcocoplus_seeds
 from .slot_items_seed_generator import slot_items_seeds
 
 logger = logging.getLogger(__name__)
@@ -93,7 +89,6 @@ def init_shared_components(
         CompositeTextManipulator.from_config,
         text_config=exp_cfg.text,
         device=exp_cfg.device,
-        redis_url=exp_cfg.sut.redis_url,
     )
 
     # The VQGAN loads in parallel with the SUT (load_vqgan builds it in fp32 before loading the
@@ -107,11 +102,7 @@ def init_shared_components(
         build_image_backend, image_config=exp_cfg.image, device=exp_cfg.device,
     )
 
-    sut_device = (
-        exp_cfg.sut.ov_device
-        if exp_cfg.sut.backend == "openvino"
-        else exp_cfg.device
-    )
+    sut_device = exp_cfg.device
     logger.info(
         "SUT starting...  %s on %s", exp_cfg.sut.model_id, sut_device,
     )
@@ -169,29 +160,6 @@ def _generate_seeds_for_mode(
     exp_cfg: "ExperimentConfig",  # noqa: F821
 ) -> Sequence:
     """Dispatch to the configured seed-generation mode."""
-    if exp_cfg.seeds.mode == "roster":
-        if exp_cfg.seeds.roster is None:
-            raise ValueError(
-                "seeds.mode='roster' requires a seeds.roster config block."
-            )
-        logger.info(
-            "Generating seeds (roster: %d classes × %d seeds, "
-            "combinatorial abstraction expansion)",
-            len(exp_cfg.seeds.roster.class_list),
-            exp_cfg.seeds.roster.seeds_per_class,
-        )
-        seed_images = roster_seeds(components.sut, exp_cfg, components.data_source)
-        return combinatorial_pairs(
-            seed_images,
-            exp_cfg.seeds.roster.class_list,
-            exp_cfg.seeds.roster.abstraction,
-        )
-    if exp_cfg.seeds.mode == "gap_filter":
-        logger.info("Generating seeds (gap_filter)")
-        return generate_seeds(components.sut, exp_cfg, components.data_source)
-    if exp_cfg.seeds.mode == "refcocoplus":
-        logger.info("Generating seeds (refcocoplus)")
-        return refcocoplus_seeds(components.sut, exp_cfg, components.data_source)
     if exp_cfg.seeds.mode == "slot_items":
         logger.info("Generating seeds (slot_items)")
         return slot_items_seeds(components.sut, exp_cfg, components.data_source)

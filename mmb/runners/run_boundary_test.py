@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -25,7 +24,6 @@ import dacite
 import numpy as np
 import yaml
 
-from mmb import distlock
 from mmb.common import (
     apply_seed_filter,
     compute_resume_filter,
@@ -72,18 +70,6 @@ _DACITE_CONFIG = dacite.Config(
 def load_config(cfg: dict) -> ExperimentConfig:
     """Build an :class:`ExperimentConfig` from a raw YAML dict."""
     return dacite.from_dict(ExperimentConfig, cfg, config=_DACITE_CONFIG)
-
-
-def _configure_distlock(workers: int) -> None:
-    """Enable the process-local device mutex iff parallelism is active.
-
-    Single-worker mode leaves locks disabled so every GPU-call site is a
-    no-op around the lock. Multi-worker mode flips them on; threads then
-    serialise on per-device ``threading.Lock`` instances.
-    """
-    distlock.configure(workers > 1)
-    if workers > 1:
-        logger.info("Device locks enabled (workers=%d)", workers)
 
 
 def _disable_hub_kernels() -> None:
@@ -156,7 +142,6 @@ def run_experiment(
         _disable_hub_kernels()
     if exp.optimizer.algorithm in ("agemoea2",):
         _warm_up_numba()
-    _configure_distlock(exp.parallel.workers)
 
     # -- Resolve categories from data source (before any component sees them)
     data_source = ImageNetCache(dirs=exp.cache_dirs)
@@ -210,12 +195,7 @@ def run_experiment(
         ", ".join(c.__name__ for c in crit_types),
     )
 
-    workers = max(1, exp.parallel.workers)
-    logger.info(
-        f"{len(seeds)} seed(s), "
-        f"{exp.generations} gen x {exp.pop_size} pop, "
-        f"workers={workers}"
-    )
+    logger.info(f"{len(seeds)} seed(s), {exp.generations} gen x {exp.pop_size} pop")
 
     if preflight:
         _run_preflight(
@@ -223,39 +203,11 @@ def run_experiment(
             components.text_manip, seeds,
         )
 
-    # -- Worker fanout (tester.test() handles its own round-robin slicing
-    # via worker_id/worker_stride args, so dispatch_workers' slicing
-    # would be redundant — we keep this small block instead).
-    if workers == 1:
-        tester = _build_tester(
-            exp, components.sut, components.image_manip, components.text_manip,
-            CriterionCollection(*[c() for c in crit_types]),
-        )
-        tester.test(seeds)
-        return
-
-    bundles = [
-        _build_tester(
-            exp,
-            VLMSUT(
-                exp,
-                scorer=components.sut.scorer,
-                text_embedder=components.sut.text_embedder,
-            ),
-            components.image_manip,
-            components.text_manip,
-            CriterionCollection(*[c() for c in crit_types]),
-        )
-        for _ in range(workers)
-    ]
-
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="seedw") as ex:
-        futs = [
-            ex.submit(t.test, seeds, i, workers)
-            for i, t in enumerate(bundles)
-        ]
-        for f in futs:
-            f.result()
+    tester = _build_tester(
+        exp, components.sut, components.image_manip, components.text_manip,
+        CriterionCollection(*[c() for c in crit_types]),
+    )
+    tester.test(seeds)
 
 
 def _build_tester(
@@ -323,7 +275,7 @@ def _run_preflight(
         scored_categories: tuple[str, ...] = seed_candidates
         answer_categories: tuple[str, ...] = seed_candidates
     else:
-        scored_categories = exp.categories if exp.score_full_categories else pair
+        scored_categories = pair
         answer_categories = pair
     answer_suffix = exp.answer_format.format(
         categories=", ".join(answer_categories),

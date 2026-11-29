@@ -266,14 +266,12 @@ def build_stats(
         # of classes even in pair-only runs.
         "categories_universe": list(config.categories),
         "n_categories_universe": len(config.categories),
-        "score_full_categories": config.score_full_categories,
         "n_pareto": n_pareto,
         "cache_hits": cache_stats["hits"],
         "cache_misses": cache_stats["misses"],
         # Reproducibility metadata
         "model_id": config.sut.model_id,
         "seed_selection_mode": config.seeds.mode,
-        "n_categories_seed": config.n_categories,
         "image_preset": config.image.preset,
         "search_scoring": ("canonical" if not getattr(config.sut, "batched_scoring", False)
                            and int(config.image.decode_batch_size) == 1 else "batched"),
@@ -285,21 +283,7 @@ def build_stats(
         "device": config.device,
     }
     # Mode-specific seed-config provenance.
-    if config.seeds.mode == "gap_filter" and config.seeds.gap_filter is not None:
-        out["max_logprob_gap"] = config.seeds.gap_filter.max_logprob_gap
-        out["n_per_class"] = config.seeds.gap_filter.n_per_class
-    elif config.seeds.mode == "roster" and config.seeds.roster is not None:
-        out["roster_seeds_per_class"] = config.seeds.roster.seeds_per_class
-        out["roster_min_anchor_confidence"] = (
-            config.seeds.roster.min_anchor_confidence
-        )
-        out["roster_class_list"] = list(config.seeds.roster.class_list)
-    elif config.seeds.mode == "refcocoplus" and config.seeds.refcocoplus is not None:
-        out["refcoco_split"] = config.seeds.refcocoplus.split
-        out["refcoco_n_items"] = config.seeds.refcocoplus.n_items
-        out["coordinate_space"] = config.grounding.coordinate_space
-        out["grounding_answer_format"] = config.grounding.answer_format
-    elif config.seeds.mode == "slot_items" and config.seeds.slot_items is not None:
+    if config.seeds.mode == "slot_items" and config.seeds.slot_items is not None:
         out["slot_items_n_items"] = len(config.seeds.slot_items.items)
     # Per-seed metadata (Exp-100 roster pipeline emits taxonomy / abstraction
     # bookkeeping; gap_filter leaves it None). Stored under a namespaced key
@@ -509,13 +493,6 @@ class VLMBoundaryTester(SMOO):
                 seed_candidates.index(seed.class_b),
             )
             answer_categories: tuple[str, ...] = seed_candidates
-        elif self._config.score_full_categories:
-            scored_categories = full_categories
-            target_classes = (
-                full_categories.index(seed.class_a),
-                full_categories.index(seed.class_b),
-            )
-            answer_categories = pair
         else:
             scored_categories = pair
             target_classes = (0, 1)
@@ -1244,10 +1221,6 @@ class VLMBoundaryTester(SMOO):
             stats.update(self._anchor_eval)
         stats["run_meta"] = run_meta(self._config)
         stats["config_snapshot"] = config_snapshot(self._config)
-        stats["pmi_enabled"] = self._config.pmi.enabled
-        if self._config.pmi.enabled:
-            stats["pmi_null_image"] = self._config.pmi.null_image
-            stats["pmi_baseline"] = self._sut.pmi_baseline(scored_categories)
         with open(run_dir / "stats.json", "w") as f:
             json.dump(stats, f, indent=2)
 

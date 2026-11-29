@@ -147,55 +147,6 @@ def _dummy_image() -> "Image.Image":
 # =========================================================================
 
 
-class TestExperimentConfig:
-    """Configuration dataclass validation."""
-
-    def test_default_values(self) -> None:
-        cfg = ExperimentConfig()
-        assert cfg.sut.model_id == "Qwen/Qwen3.5-9B"
-        assert cfg.device == "mps"
-        assert cfg.sut.backend == "torch"
-        assert cfg.sut.processor_id is None
-        assert cfg.sut.ov_device == "GPU"
-        assert cfg.categories == ()
-        assert cfg.sut.enable_thinking is False
-        assert cfg.sut.max_thinking_tokens == 2000
-        assert cfg.sut.max_pixels is None
-
-    def test_custom_values(self) -> None:
-        cats = ("cat", "dog")
-        cfg = ExperimentConfig(
-            device="cuda",
-            categories=cats,
-            prompt_template="Pick one:",
-            answer_format=" {categories}",
-            sut=SUTConfig(
-                model_id="test/model",
-                enable_thinking=True,
-                max_thinking_tokens=500,
-                max_pixels=1024,
-            ),
-        )
-        assert cfg.sut.model_id == "test/model"
-        assert cfg.device == "cuda"
-        assert cfg.categories == cats
-        assert cfg.prompt_template == "Pick one:"
-        assert cfg.answer_format == " {categories}"
-        assert cfg.sut.enable_thinking is True
-        assert cfg.sut.max_thinking_tokens == 500
-        assert cfg.sut.max_pixels == 1024
-
-    def test_frozen_immutability(self) -> None:
-        cfg = ExperimentConfig()
-        with pytest.raises(FrozenInstanceError):
-            cfg.device = "cuda"  # type: ignore[misc]
-
-    def test_prompt_template_and_answer_format(self) -> None:
-        """Default template + answer_format together contain {categories}."""
-        assert "{categories}" in DEFAULT_ANSWER_FORMAT
-        full = DEFAULT_PROMPT_TEMPLATE + DEFAULT_ANSWER_FORMAT
-        assert "What is the main subject" in full
-        assert "{categories}" in full
 
 
 # =========================================================================

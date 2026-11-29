@@ -13,14 +13,13 @@ from .resume import (
     compute_resume_filter,
     default_seed_probe,
 )
-from .roster_seed_generator import SeedImage, roster_seeds
+from .roster_seed_generator import SeedImage
 from .seed_context import (
     apply_seed_filter,
     build_context_meta,
     collect_target_classes,
     seed_target_class,
 )
-from .seed_generator import generate_seeds
 from .slot_items_seed_generator import (
     item_candidates,
     item_pair,
@@ -38,13 +37,11 @@ __all__ = [
     "combinatorial_pairs",
     "compute_resume_filter",
     "default_seed_probe",
-    "generate_seeds",
     "init_shared_components",
     "item_candidates",
     "item_pair",
     "prepare_pipeline_seeds",
     "resolve_label",
-    "roster_seeds",
     "seed_target_class",
     "slot_items_seeds",
     "validate_class_list",

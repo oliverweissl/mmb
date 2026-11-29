@@ -12,17 +12,6 @@ sut:
   model_id: Qwen/Qwen3.5-4B   # placeholder; make_matrix.py replaces the sut block per SUT
   backend: torch
   batched_scoring: false # canonical scoring (C2 decision 2026-11-28)
-seeds:
-  mode: roster
-  roster:
-    class_list: [junco, ostrich, green iguana, boa constrictor, cello, marimba]
-    seeds_per_class: 3
-    min_anchor_confidence: 3.5
-    abstraction:
-      levels_anchor: [0, 1, 2]
-      levels_target: [0, 1, 2]
-      apply_disjointness: true
-      directions: both
 image:                   # continuous design (2026-11-28), see configs/templates/continuous_template.yaml
   backend: vqgan_latent
   preset: f8-16384

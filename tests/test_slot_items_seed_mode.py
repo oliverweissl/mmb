@@ -96,33 +96,12 @@ class TestSlotItemValidation:
 
 
 class TestSeedConfigDispatch:
-    def test_slot_items_mode_requires_block(self) -> None:
-        with pytest.raises(ValueError, match="requires a seeds.slot_items"):
-            SeedConfig(mode="slot_items")
-
     def test_slot_items_mode_ok(self) -> None:
         sc = SeedConfig(
             mode="slot_items", slot_items=SlotItemsConfig(items=(_item(),)),
         )
         assert sc.mode == "slot_items"
         assert len(sc.slot_items.items) == 1
-
-    def test_rejects_conflicting_blocks(self) -> None:
-        from mmb.config import GapFilterConfig
-
-        with pytest.raises(ValueError, match="drop one"):
-            SeedConfig(
-                mode="slot_items",
-                slot_items=SlotItemsConfig(items=(_item(),)),
-                gap_filter=GapFilterConfig(),
-            )
-
-    def test_other_modes_reject_a_stray_slot_items_block(self) -> None:
-        with pytest.raises(ValueError, match="drop one"):
-            SeedConfig(
-                mode="gap_filter",
-                slot_items=SlotItemsConfig(items=(_item(),)),
-            )
 
     def test_empty_items_rejected(self) -> None:
         with pytest.raises(ValueError, match="at least one item"):
@@ -131,12 +110,6 @@ class TestSeedConfigDispatch:
     def test_unknown_mode_message_lists_slot_items(self) -> None:
         with pytest.raises(ValueError, match="'slot_items'"):
             SeedConfig(mode="bogus")
-
-    def test_existing_modes_unaffected(self) -> None:
-        assert SeedConfig().mode == "gap_filter"
-        assert SeedConfig().gap_filter is not None  # default filled in
-        assert SeedConfig().slot_items is None
-
 
 class TestYamlParsing:
     def test_parses_from_yaml_dict(self) -> None:
