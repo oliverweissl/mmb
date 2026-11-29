@@ -48,16 +48,6 @@ def test_item_prompts_are_exact(tmp_path):
     assert replay.items([tmp_path], arms=["a9_deepjanus"]) == [] and replay.items([tmp_path], sut="internvl") == []
 
 
-@pytest.mark.parametrize("img1, q1, cls", [
-    (20, "Is there a dog in the image?", "image"),          # image edit alone flips (text unchanged)
-    (140, "Is there a cat in the image?", "text"),          # text edit alone flips
-    (60, "Is there a cat in the image?", "either"),         # each alone flips
-    (140, "Is there a dog here?", "unverified"),            # the stored crossing does not cross when scored alone
-])
-
-
-
-
 def test_transfer_skips_source_and_flags_flips(tmp_path):
     make_run(tmp_path, "q", sut="qwen", img1=20)
     make_run(tmp_path, "i", sut="internvl", img1=140)
