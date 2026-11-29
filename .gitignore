@@ -1,13 +1,10 @@
 __pycache__/
 *.egg-info/
-runs/
 .pytest_cache/
+runs/
+results/
+study/
 AGENTS.md
 CLAUDE.md
 .seedbank/
-configs/generated/SMOKE/
-cells/old_buggy/
-
-# RQ3 kit output: manifest.csv is the private key, rate.html ~22 MB (rebuild with mmb.validity.rating_set)
-study/
-configs/generated/
+.mycelium/

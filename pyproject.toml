@@ -20,11 +20,11 @@ analysis = ["nbconvert", "ipykernel", "statsmodels", "matplotlib", "scikit-learn
 mmb-evolve = "mmb.runners.run_boundary_test:main"
 
 [tool.setuptools.packages.find]
-include = ["mmb*"]
+include = ["mmb*", "analysis*"]
 
+[tool.setuptools.package-data]
+mmb = ["manipulator/question_pool.json"]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100

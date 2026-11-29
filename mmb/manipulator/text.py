@@ -1,4 +1,4 @@
-"""Continuous text block: two genes (t, u) pick a question from the validated pool configs/text/question_pool.json."""
+"""Continuous text block: two genes (t, u) pick a question from the validated pool question_pool.json (next to this file)."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 logger = logging.getLogger(__name__)
-POOL = "configs/text/question_pool.json"
+POOL = str(Path(__file__).with_name("question_pool.json"))
 DEFAULT_N_BANDS = 20
 PROFILES = ("question_pool_only", "noop")    # noop: no text genes (set by mmb/config.py for modality image_only)
 

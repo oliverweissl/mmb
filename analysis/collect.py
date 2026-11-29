@@ -41,7 +41,7 @@ CONFIG_FILENAMES = (
     "resolved_config.json", "resolved_config.yaml", "run_config.json", "run_config.yaml",
 )
 META_KEYS = ("exp_id", "arm", "task", "sut", "cell_id", "rng_seed")
-POOL_PATH = Path(__file__).resolve().parents[2] / "configs" / "text" / "question_pool.json"
+POOL_PATH = Path(__file__).resolve().parents[1] / "mmb" / "manipulator" / "question_pool.json"
 
 
 def evaluate_trace(
@@ -116,7 +116,7 @@ def evaluate_trace(
 
 
 def derive_arm(cfg: dict[str, Any]) -> str | None:
-    """Arm id (scripts/make_arm_configs.py) from a raw/nested config dict; unknown algorithms pass through."""
+    """Arm id from a raw/nested config dict; unknown algorithms pass through."""
     if not cfg:
         return None
     modality = _dig(cfg, "modality")
@@ -190,7 +190,7 @@ def derive_sut(stats: dict[str, Any], cfg: dict[str, Any]) -> str | None:
 def derive_cell_id(stats: dict[str, Any]) -> str:
     """Identifier of the (cell, anchor photograph) unit a run belongs to."""
     meta = stats.get("seed_metadata") or {}
-    if meta.get("cell_key"):                       # cells/*_cells.yaml: shared by every arm and SUT
+    if meta.get("cell_key"):                       # fixed seed-input list: shared by every arm and SUT
         return str(meta["cell_key"])
     if "anchor_class_concrete" in meta and "target_class_concrete" in meta:
         parts = [

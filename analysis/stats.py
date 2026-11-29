@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats as sps
 
-from mmb.analysis import tablefmt as tf
+from analysis import tablefmt as tf
 
 logger = logging.getLogger(__name__)
 

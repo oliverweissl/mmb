@@ -4,8 +4,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from mmb.analysis import stats as st
-from mmb.analysis import tablefmt as tf
+from analysis import stats as st
+from analysis import tablefmt as tf
 
 MIN_PARTNERS = 3
 SUT_NAMES = {"qwen": "Qwen3.5-4B", "internvl": "InternVL3.5-4B", "ministral": "Ministral-3-3B"}

@@ -6,7 +6,7 @@ import logging
 import numpy as np
 import pandas as pd
 
-from mmb.analysis import stats as st
+from analysis import stats as st
 
 logger = logging.getLogger(__name__)
 

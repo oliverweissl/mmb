@@ -11,8 +11,8 @@ from pathlib import Path
 import pandas as pd
 from PIL import Image
 
-from mmb.analysis.collect import _load_config, resolve_meta
-from mmb.analysis.crossing_files import first_crossing, minimal_crossing
+from analysis.collect import _load_config, resolve_meta
+from analysis.crossing_files import first_crossing, minimal_crossing
 from mmb.validity.proxies import ProxyModels, image_proxies, text_proxies, word_edit_distance
 
 logger = logging.getLogger(__name__)
