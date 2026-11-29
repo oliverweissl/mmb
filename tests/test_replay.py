@@ -48,17 +48,6 @@ def test_item_prompts_are_exact(tmp_path):
     assert replay.items([tmp_path], arms=["a9_deepjanus"]) == [] and replay.items([tmp_path], sut="internvl") == []
 
 
-def test_transfer_skips_source_and_flags_flips(tmp_path):
-    make_run(tmp_path, "q", sut="qwen", img1=20)
-    make_run(tmp_path, "i", sut="internvl", img1=140)
-    its = replay.items([tmp_path])
-    sc = FakeScorer()
-    rows = replay.transfer_rows(its, sc, "qwen")
-    assert [r["src_sut"] for r in rows] == ["internvl"] and rows[0]["flipped_on_dst"] is False
-    rows = replay.transfer_rows(its, sc, "ministral")
-    assert {r["src_sut"]: r["flipped_on_dst"] for r in rows} == {"qwen": True, "internvl": False}
-    assert all(len(c[1]) == 2 for c in sc.calls)          # one input per call, the run's candidates
-
 
 def test_agreement_row(tmp_path):
     make_run(tmp_path, "r", img1=20)

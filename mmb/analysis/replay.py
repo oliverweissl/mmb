@@ -1,4 +1,4 @@
-"""Replays of stored crossings on the canonical scoring path (transfer, greedy agreement, modality swap)."""
+"""Replays of stored crossings on the canonical scoring path (greedy agreement)."""
 from __future__ import annotations
 
 import json
@@ -64,19 +64,6 @@ def items(roots: Iterable[Path], view: str = "min", arms=None, sut: str | None =
 
 def _img(p) -> Image.Image:
     return Image.open(p).convert("RGB")
-
-
-def transfer_rows(its: list[dict], scorer, dst: str) -> list[dict]:
-    """Every crossing of another SUT replayed on dst: anchor and crossing scored alone; transfers when the signs differ."""
-    rows = []
-    for it in its:
-        if it["sut"] == dst:
-            continue
-        ga = canonical_g(scorer, _img(it["anchor_png"]), it["anchor_prompt"], it["cands"], it["target"])
-        gx = canonical_g(scorer, _img(it["cross_png"]), it["cross_prompt"], it["cands"], it["target"])
-        rows.append(dict(run_dir=it["run_dir"], src_sut=it["sut"], task=it["task"], arm=it["arm"], rng_seed=it["rng_seed"],
-                         dst_sut=dst, g_anchor_dst=ga, g_dst=gx, flipped_on_dst=bool((ga > 0) != (gx > 0))))
-    return rows
 
 
 def match_answer(answer: str, cands: list[str]) -> str:

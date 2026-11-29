@@ -1,4 +1,4 @@
-"""Export (results -> paper) and gallery on a tiny synthetic runs tree."""
+"""Export (results -> paper) on a tiny synthetic runs tree."""
 import json
 import re
 import sys
@@ -12,7 +12,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from test_analysis_fixtures import write_run  # noqa: E402
 
-from mmb.analysis import collect, export, gallery  # noqa: E402
+from mmb.analysis import collect, export  # noqa: E402
 
 TASKS = {"imagenet": ("junco", "ostrich"), "pope": ("No", "Yes")}
 ARMS = ["a0_directed", "a9_deepjanus", "a5_mimicry_objective", "a3_ga_single"]   # a3: dropped method, must not be exported
@@ -115,9 +115,8 @@ class TestExport:
         paper.mkdir()
         num = export.export([csv], paper, runs_root=root, n_boot=200)
         gen = paper / "generated"
-        for f in ("tables/e1.tex", "tables/e1_paired.tex", "figures/crossing-curve.pdf", "figures/gallery.pdf",
-                  "figures/predictor-main.pdf", "numbers.tex", "numbers_map.csv",
-                  "tables/e1_cluster.tex", "tables/cost.tex"):
+        for f in ("tables/e1.tex", "tables/e1_paired.tex", "figures/crossing-curve.pdf", "numbers.tex",
+                  "numbers_map.csv", "tables/cost.tex"):
             assert (gen / f).exists() and (gen / f).stat().st_size > 0, f
         for f in ("tables/e1_budgets.tex", "tables/e2b.tex", "tables/arm_failure.tex", "tables/per", "tables/e4.tex",
                   "figures/per-cell-diff.pdf", "tables/e3.tex"):
@@ -214,64 +213,3 @@ class TestAgree:
         rows = export.agree_rows(export.pd.DataFrame(df))
         tags = {r["tag"] for r in rows}
         assert tags == {"Anchor"} and all(r["n"] == 2 for r in rows)
-
-
-class TestTransfer:
-    def _csv(self, tmp_path, csv):
-        main = pd.read_csv(csv)
-        a0 = main[main.arm == "a0_directed"].groupby(["sut", "task"]).head(4)
-        rows = []
-        for i, r in enumerate(a0.itertuples()):
-            for dst in ("qwen", "internvl", "ministral"):
-                rows.append(dict(run_dir=r.run_dir, src_sut=r.sut, dst_sut=dst, task=r.task, g_dst=-0.2,
-                                 flipped_on_dst=(i + len(dst)) % 3 == 0))
-        p = tmp_path / "transfer_T.csv"
-        pd.DataFrame(rows).to_csv(p, index=False)
-        return p, pd.DataFrame(rows)
-
-    def test_matrix_and_macros(self, tree, tmp_path):
-        root, csv = tree
-        p, raw = self._csv(tmp_path, csv)
-        paper = tmp_path / "pt"
-        paper.mkdir()
-        export.export([csv], paper, n_boot=50, figures=False, transfer=[p])
-        m = pd.read_csv(paper / "generated" / "numbers_map.csv", dtype=str).set_index("macro")["value"]
-        sub = raw[(raw.src_sut == "qwen") & (raw.dst_sut == "internvl")]
-        assert "ETransferArmShareAZeroAll" in m.index
-        for f in ("transfer.tex", "transfer_imagenet.tex", "transfer_pope.tex"):     # removed tables, macros only
-            assert not (paper / "generated" / "tables" / f).exists()
-
-    def test_missing_columns_rejected(self, tmp_path):
-        from mmb.analysis import transfer
-        p = tmp_path / "bad.csv"
-        pd.DataFrame({"run_dir": ["a"]}).to_csv(p, index=False)
-        with pytest.raises(ValueError):
-            transfer.load_transfer([p])
-
-    def test_off_diagonal_excludes_diagonal(self):
-        from mmb.analysis import transfer
-        rows = [dict(src="a", dst="a", task="All", k=10, n=10, share=1, lo=0, hi=1),
-                dict(src="a", dst="b", task="All", k=1, n=4, share=.25, lo=0, hi=1)]
-        assert transfer.mean_off_diagonal(rows) == (0.25, 4)
-
-
-class TestGallery:
-    def test_teaser_by_magnitude_and_difference_panes(self, tree, tmp_path):
-        _, csv = tree
-        df = export.st.load_results([csv])
-        d = df[df.sut.isin(export.GRID_SUTS)]
-        ex = gallery.select_examples(d)
-        assert [e["task"] for e in ex] == ["imagenet", "pope"]
-        for e in ex:                                   # closest to the task median among the preferred modality
-            t = d[(d.arm == "a0_directed") & (d.task == e["task"]) & d.magnitude.notna()]
-            pref = t[t.min_modality.isin(("image", "joint") if e["task"] == "imagenet" else ("text", "joint"))]
-            pref = pref if len(pref) else t
-            med = t.magnitude.median()
-            assert abs(e["dir"]["magnitude"] - med) == pytest.approx((pref.magnitude - med).abs().min())
-        assert ex[1]["dir"]["modality"] in ("text", "joint")
-        facts = gallery.teaser_facts(ex)
-        assert {"magnitude", "mag_image", "mag_text"} <= set(facts[0])
-        assert gallery.plot_teaser(ex, tmp_path / "t.pdf").exists()
-        assert gallery.select_examples(d[d.arm != "a0_directed"]) == []
-        a = np.zeros((4, 4, 3), "uint8")
-        assert gallery.diff_image(Image.fromarray(a), Image.fromarray(a)).max() == 0          # unchanged image: black pane

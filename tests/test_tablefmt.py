@@ -98,35 +98,6 @@ def test_rq_tables_blocks_bold_and_partner_rule():
     assert full["magnitude"] == 0.2 and abs(full["S"] - 0.9) < 1e-9              # stealth: image changed, LPIPS 0.1
 
 
-def test_data_status_partial_until_every_planned_config_has_all_cells(tmp_path):
-    from mmb.analysis import export as ex
-    cfg = tmp_path / "configs" / "generated" / "MAIN"
-    cfg.mkdir(parents=True)
-    for n in ("a", "b"):
-        (cfg / f"{n}.yaml").write_text(f"save_dir: runs/MAIN/{n}\n")
-    rows = [dict(run_dir=str(tmp_path / "runs" / "MAIN" / "a" / f"r{i}"), cell_id=f"c{i}", complete=True) for i in range(3)]
-    df = pd.DataFrame(rows)
-    assert ex.data_status(df, cfg, tmp_path, n_cells=3) == ("partial", 1, 2)          # b has no runs
-    rows += [dict(run_dir=str(tmp_path / "runs" / "MAIN" / "b" / f"r{i}"), cell_id=f"c{i}", complete=i < 2) for i in range(3)]
-    assert ex.data_status(pd.DataFrame(rows), cfg, tmp_path, n_cells=3)[0] == "partial"  # one run of b incomplete
-    rows[-1]["complete"] = True
-    assert ex.data_status(pd.DataFrame(rows), cfg, tmp_path, n_cells=3) == ("complete", 2, 2)
-
-
-def test_smallest_crossing_metrics_use_pairs_where_both_arms_have_one_in_budget():
-    from mmb.analysis import paired as pr
-    n = 8
-    base = dict(cell_id=[f"c{i}" for i in range(n)], rng_seed=[0] * n, task=["imagenet"] * n, sut=["x"] * n)
-    ref = pd.DataFrame(dict(base, arm="a0_directed", crossed=[True] * 4 + [False] * 4,
-                            min_within_budget=[True] * 4 + [False] * 4,
-                            magnitude=[0.1, 0.12, 0.14, 0.16] + [np.nan] * 4))
-    arm = pd.DataFrame(dict(base, arm="a9_deepjanus", crossed=[True, True, True, False] * 2,
-                            min_within_budget=[True, True, True, False] * 2, magnitude=[0.2, 0.3, 0.2, np.nan] * 2))
-    df = pd.concat([ref, arm], ignore_index=True)
-    pf = pr.pair_frame(df, "a0_directed", "a9_deepjanus", "magnitude")
-    assert len(pf) == 3 and np.allclose(sorted(10 ** pf["ref"]), [0.1, 0.12, 0.14])     # log10 scale; never-crossed never enter
-    t = pr.paired_table(df, "a0_directed", ("magnitude", "crossed"), n_boot=50)
-    assert int(t[t.metric == "magnitude"].iloc[0].n_pairs) == 3 and int(t[t.metric == "crossed"].iloc[0].n_pairs) == 8
 
 
 def test_plain_sign_flip_is_the_crossing():

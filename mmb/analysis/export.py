@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 
 from mmb.analysis import paired as pr
-from mmb.analysis import transfer as tr
 from mmb.analysis import stats as st
 from mmb.analysis import tablefmt as tf
 
@@ -73,21 +72,6 @@ def f_p(p: float) -> str:
     return "<0.001" if p < 0.001 else f"{p:.3f}"
 
 
-def data_status(df: pd.DataFrame, planned_dir: Path, repo: Path, n_cells: int = 18) -> tuple[str, int, int]:
-    """("complete"|"partial", configs complete, configs planned)."""
-    import yaml
-
-    planned = sorted(Path(planned_dir).glob("*.yaml"))
-    if not planned or "run_dir" not in df:
-        return "partial", 0, len(planned)
-    done_df = df[df["complete"].astype(bool)] if "complete" in df else df
-    dirs = done_df["run_dir"].map(lambda p: str(Path(p).resolve()))
-    ok = 0
-    for p in planned:
-        save = (repo / str(yaml.safe_load(p.read_text()).get("save_dir", "")).strip()).resolve()
-        hit = done_df[dirs.str.startswith(str(save) + "/")]
-        ok += int(hit["cell_id"].nunique() >= n_cells)
-    return ("complete" if ok == len(planned) else "partial"), ok, len(planned)
 
 
 class Numbers:
@@ -272,56 +256,14 @@ def agree_table(df: pd.DataFrame) -> str:
 PAIRED_METRIC_NAMES = {"crossed": "Crossed", "first_cross_eval": "Evals", "floor": "Floor", "magnitude": "Mag",
                       "mag_image": "MagImage", "mag_text": "MagText", "text_d": "TextD", "min_eval_idx": "MinEvals",
                       "wall": "Wall"}
-METRIC_HEAD = {"crossed": "Crossing rate", "first_cross_eval": "Model calls to first crossing", "floor": "Closest approach",
-               "magnitude": "Smallest-crossing magnitude", "mag_image": "Image magnitude", "mag_text": "Text magnitude",
-               "text_d": "Question distance", "min_eval_idx": "Calls to smallest crossing", "wall": "Runtime"}
 
 
-COUNT_METRICS = frozenset({"first_cross_eval", "min_eval_idx"})
-LOG_METRICS = frozenset({"floor", "magnitude"})
 
 
-def add_cluster_numbers(num: Numbers, sut: str, task: str, t: pd.DataFrame) -> None:
-    for _, r in t.iterrows():
-        tail = [PAIRED_METRIC_NAMES[r.metric], arm_short(r.arm), camel(sut), camel(task)]
-        d = f"{r.arm} vs {r.ref}, {r.metric}, {sut}, {task}, {int(r.n_pairs)} pairs in {int(r.n_cells)} cells"
-        if r.metric == "crossed":           # shares as percent, their difference in percentage points
-            fv = lambda x, sign=False: f_num(100 * x, 1, sign)
-            unit = " (%; difference in percentage points)"
-        elif r.metric in COUNT_METRICS:     # medians of counts (edits, calls): integer, else one decimal (10.5)
-            fv = lambda x, sign=False: f_smart(x, 1, sign)
-            unit = ""
-        else:
-            fv = lambda x, sign=False: f_smart(x, 3, sign)
-            unit = " (log10)" if r.metric in LOG_METRICS else ""
-        for f, v, what in (("Pairs", str(int(r.n_pairs)), "matched pairs"),
-                           ("RefValue", fv(r.ref_value), "reference value (share or median)" + unit),
-                           ("ArmValue", fv(r.arm_value), "arm value (share or median)" + unit),
-                           ("Diff", fv(r["diff"], True), r.diff_name + " (arm - ref)" + unit),
-                           ("DiffLo", fv(r.diff_lo, True), "cell-cluster bootstrap 95% CI lower"),
-                           ("DiffHi", fv(r.diff_hi, True), "cell-cluster bootstrap 95% CI upper"),
-                           ("P", f_p(r.p), "raw p (exact McNemar / Wilcoxon)"),
-                           ("PHolm", f_p(r.p_holm), "Holm-adjusted p across arms")):
-            num.add(["ETwoA", f] + tail, v, f"{what}; {d}")
 
 
-def _effect_text(row, metric: str) -> str:
-    """Effect size of a paired comparison: percentage points for the crossing rate, d_z otherwise."""
-    if metric == "crossed":
-        return "--" if pd.isna(row["diff"]) else f"{100 * row['diff']:+.0f}"
-    return "--" if pd.isna(row["dz"]) else f"{row['dz']:+.2f}"
 
 
-def cluster_table_tex(t: pd.DataFrame, metrics=pr.DEFAULT_METRICS) -> str:
-    """Paired differences against the directed arm"""
-    rows = []
-    for arm in list(dict.fromkeys(t["arm"])):
-        row = [st.tex_escape(st.arm_label(arm))]
-        for m in metrics:
-            r = t[(t.arm == arm) & (t.metric == m)]
-            row.append("--" if r.empty else tf.effect_cell(_effect_text(r.iloc[0], m), r.iloc[0]["dz"], r.iloc[0].p_holm))
-        rows.append(row)
-    return st._booktabs("l" + "r" * len(metrics), ["Arm vs directed"] + [tf.head(METRIC_HEAD.get(m, m), m) for m in metrics], rows)
 
 
 def _truthy(s: pd.Series) -> pd.Series:
@@ -383,29 +325,8 @@ def add_cost_numbers(num: Numbers, sut: str, task: str, s: pd.DataFrame) -> None
         num.add(["ECost", "MedMinEvals"] + tail, f_smart(r.med_min_eval, 1), "median model calls to the smallest crossing; " + d)
 
 
-def add_wall_numbers(num: Numbers, sc: dict) -> None:
-    """Median wall-clock minutes per run: per arm in every (SUT, task) scope, and pooled over arms."""
-    for (sut, task), d in sc.items():
-        if "wall_s" not in d or not d["wall_s"].notna().any():
-            continue
-        for arm, g in d.groupby("arm", sort=True):
-            w = g["wall_s"].dropna()
-            if len(w):
-                num.add(["ECost", "WallMinMed", arm_short(arm), camel(sut), camel(task)], f_num(w.median() / 60, 1),
-                        f"median wall-clock minutes per run; {arm}, {sut}, {task}")
-        w = d["wall_s"].dropna()
-        num.add(["ECost", "WallMinMedAllArms", camel(sut), camel(task)], f_num(w.median() / 60, 1),
-                f"median wall-clock minutes per run over all arms; {sut}, {task}")
 
 
-def add_mixed_numbers(num: Numbers, res: dict) -> None:
-    if pd.isna(res["log_or"]):
-        return
-    tail = [arm_short(res["arm"])]
-    d = f"mixed logit crossed ~ arm + (1|cell) + (1|sut:task), {res['arm']} vs {res['ref']}, {res['n_runs']} runs"
-    num.add(["EMixed", "LogOr"] + tail, f_num(res["log_or"], 2, True), "log odds ratio (posterior mean); " + d)
-    num.add(["EMixed", "LogOrCi"] + tail, f"[{res['lo']:+.2f}, {res['hi']:+.2f}]", "approximate 95% interval; " + d)
-    num.add(["EMixed", "OddsRatio"] + tail, f_num(res["odds_ratio"], 2), "odds ratio; " + d)
 
 
 def _rq_tables(rq, tabs: Path, df: pd.DataFrame, vdf: pd.DataFrame, grid_suts, num, marks: dict | None = None) -> None:
@@ -424,18 +345,6 @@ def _rq_tables(rq, tabs: Path, df: pd.DataFrame, vdf: pd.DataFrame, grid_suts, n
     rq.add_pooled_numbers(num, gd, gv, arm_short)
 
 
-def add_teaser_numbers(num: Numbers, facts: list[dict]) -> None:
-    """Macros for the Fig. 1 rows (ETeaserImagenet*/ETeaserPope*), so the introduction quotes the figure it shows."""
-    def odds(r):
-        return f"{r:.0f}" if r >= 10 else f"{r:.1f}"
-    for f in facts:
-        row = ["ETeaser", camel(f["task"])]
-        d = f"Fig. 1 row, {f['task']}"
-        for k, v in (("Sut", f["sut"]), ("Before", f["before"]), ("After", f["after"]), ("Object", f["obj"]),
-                     ("OddsBefore", odds(f["odds_before"])), ("OddsAfter", odds(f["odds_after"])),
-                     ("Mag", f_smart(f["magnitude"], 4)), ("MagImage", f_smart(f["mag_image"], 4)),
-                     ("MagText", f_smart(f["mag_text"], 4))):
-            num.add(row + [k], st.tex_escape(str(v)), f"{k}; {d}")
 
 
 def complete_blocks(df: pd.DataFrame, ref: str = "a0_directed", grid_suts=GRID_SUTS) -> pd.DataFrame:
@@ -515,9 +424,7 @@ def method_marks(df: pd.DataFrame, ref: str, pending: set[str]) -> tuple[dict[st
 
 def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid_suts=GRID_SUTS,
            validity: Path | None = None, runs_root: Path | None = None, n_boot: int = st.N_BOOT,
-           figures: bool = True, agree: list[Path] | None = None,
-           transfer: list[Path] | None = None, planned: Path | None = None) -> Numbers:
-    from mmb.analysis import gallery, plots
+    from mmb.analysis import plots
 
     gen = Path(paper) / "generated"
     tabs, figs = gen / "tables", gen / "figures"
@@ -561,9 +468,6 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
                 df.loc[df["min_pending"], c] = np.nan
     num = Numbers()
     num.add(["EPending", "Confirm", "Runs"], str(len(pending)), "runs whose smallest crossing awaits single-input confirmation (its metrics withheld)")
-    if planned is not None:
-        num.datastatus, n_ok, n_plan = data_status(df, planned, Path(planned).resolve().parents[2])
-        logger.info("data status: %s (%d of %d planned configurations complete)", num.datastatus, n_ok, n_plan)
     if df.empty:
         logger.warning("no runs left after the filters: only the run count is written")
         num.add(["EOne", "Runs", "Total"], "0", "runs in the results CSV")
@@ -582,10 +486,7 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
         add_curve_numbers(num, sut, task, res["curve"])
         cs_ = cost_summary(d, n_boot)
         add_cost_numbers(num, sut, task, cs_)
-        ct = pd.DataFrame()
         if ref in arms and len(arms) > 1:
-            ct = pr.paired_table(d, ref, pr.DEFAULT_METRICS, n_boot=n_boot)
-            add_cluster_numbers(num, sut, task, ct)
             for a in sorted(arms - {ref}):
                 npair = len(pr.pair_frame(d, ref, a, "magnitude"))
                 num.add(["EOne", "PairsBothCrossed", arm_short(a), camel(sut), camel(task)], str(npair),
@@ -596,19 +497,8 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
             write_tex(tabs / "e1.tex", st.summary_tex(res["summary"]))
             if "paired" in res:
                 write_tex(tabs / "e1_paired.tex", st.paired_tex(res["paired"]))
-            if len(ct):
-                write_tex(tabs / "e1_cluster.tex", cluster_table_tex(ct))
             write_tex(tabs / "cost.tex", cost_tex(cs_))
-            if ref in arms:
-                for a in sorted(arms - {ref}):
-                    add_mixed_numbers(num, pr.mixed_model(d.assign(cell_id=d["cluster_id"]), ref, a))
     _cleanup_tmp(gen)
-    add_wall_numbers(num, sc)
-
-    from mmb.analysis import hardness as hd
-    hdf = hd.frame(df)
-    if len(hdf):
-        hd.add_numbers(num, hd.correlations(hdf))
 
     if validity is not None and Path(validity).exists():
         vdf = pd.read_csv(validity)
@@ -629,36 +519,11 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
             write_tex(tabs / "agree.tex", agree_table(adf))
             add_agree_numbers(num, adf)
 
-    if transfer:
-        tdf = tr.load_transfer(transfer, results=csv_paths[0])
-        tdf = tdf[~tdf["run_dir"].isin(excluded)]
-        trows = tr.matrix_rows(tdf) if len(tdf) else []
-        if trows:
-            if "arm" in tdf:
-                for arm_name, tg in tdf.groupby("arm"):
-                    for task_name, tt in [("All", tg)] + [(t, tg[tg["task"] == t]) for t in sorted(set(tg["task"]))]:
-                        m, n = tr.mean_off_diagonal(tr.matrix_rows(tt), "All")
-                        if n:
-                            num.add(["ETransferArm", "Share", arm_short(arm_name), camel(task_name)], f_pct(m), f"pooled share of crossings flipping another SUT (%), arm {arm_name}, {task_name}")
-                            num.add(["ETransferArm", "N", arm_short(arm_name), camel(task_name)], str(n), f"crossing-destination pairs behind it, arm {arm_name}, {task_name}")
-
-
     if figures:
         grid_df = sc.get(("All", "All"))
         if grid_df is not None:
             plots.plot_crossing_curve(grid_df, figs / "crossing-curve.pdf", ref_arm=ref, n_boot=n_boot,
                                       label_suffix=method_marks(grid_df, ref, pending)[1])
-        if "probe_gen0" in df and df["probe_gen0"].notna().any():
-            plots.plot_predictor_scatter(df, figs / "predictor-main.pdf", arm=ref)
-        examples = gallery.select_examples(df, ref, runs_root=runs_root)
-        if not examples:
-            logger.warning("gallery: no MMBA run with a stored in-budget smallest crossing yet")
-        else:
-            try:
-                gallery.plot_teaser(examples, figs / "gallery.pdf", runs_root=runs_root)
-                add_teaser_numbers(num, gallery.teaser_facts(examples, runs_root=runs_root))
-            except FileNotFoundError as e:
-                logger.warning("gallery skipped: %s", e)
     num.write(gen)
     return num
 
@@ -681,16 +546,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--validity", type=Path, default=None)
     ap.add_argument("--runs-root", type=Path, default=None)
     ap.add_argument("--agree", type=Path, nargs="*", default=[], help="agreement_replay CSVs (one per SUT)")
-    ap.add_argument("--transfer", type=Path, nargs="*", default=[], help="cross-SUT replay CSVs")
-    ap.add_argument("--planned", type=Path, default=None, help="configs/generated/MAIN: planned configurations (data status)")
     ap.add_argument("--n-boot", type=int, default=st.N_BOOT)
     ap.add_argument("--no-figures", action="store_true")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     kw = dict(ref=args.ref, grid_suts=args.grid_suts.split(","), validity=args.validity, runs_root=args.runs_root,
-              n_boot=args.n_boot, agree=args.agree or None, transfer=args.transfer or None,
-              planned=args.planned)
-    num = export(args.csv, args.paper, figures=not args.no_figures, **kw)
+              n_boot=args.n_boot, agree=args.agree or None)
     logger.info("wrote %d macros to %s", len(num.rows), args.paper / "generated")
     return 0
 

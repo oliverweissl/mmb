@@ -2,13 +2,11 @@
 from __future__ import annotations
 
 import logging
-from typing import Sequence
 
 import numpy as np
 import pandas as pd
 
 from mmb.analysis import stats as st
-from mmb.analysis import tablefmt as tf
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +22,6 @@ METRICS = {
     "wall": ("wall_s", "num", None, -1),
 }
 CROSS_ONLY = ("magnitude", "mag_image", "mag_text", "text_d", "min_eval_idx")
-MIN_PAIRS_CROSS_ONLY = 3
-DEFAULT_METRICS = ("crossed", "first_cross_eval", "floor", "magnitude", "mag_image", "mag_text")
 CLUSTER = "cluster_id"
 
 
@@ -60,87 +56,4 @@ def pair_frame(df: pd.DataFrame, ref: str, arm: str, metric: str) -> pd.DataFram
     m = parts[0].merge(parts[1].drop(columns="cluster"), on=keys, how="inner")
     return m.dropna(subset=["ref", "arm"]).reset_index(drop=True)
 
-
-def cell_differences(pf: pd.DataFrame) -> np.ndarray:
-    """Mean pair difference (arm - ref) per cluster."""
-    if pf.empty:
-        return np.zeros(0)
-    return (pf["arm"] - pf["ref"]).groupby(pf["cluster"]).mean().to_numpy()
-
-
-def cluster_ci(diffs: np.ndarray, kind: str, n_boot: int = st.N_BOOT, seed: int = st.BOOT_SEED):
-    """(point, lo, hi) of the mean (binary) or median (numeric) cell difference, bootstrap over cells."""
-    if len(diffs) == 0:
-        return (float("nan"),) * 3
-    stat = np.mean if kind == "binary" else np.median
-    rng = np.random.default_rng(seed)
-    idx = rng.integers(0, len(diffs), size=(n_boot, len(diffs)))
-    boots = stat(diffs[idx], axis=1)
-    lo, hi = np.percentile(boots, [2.5, 97.5])
-    return float(stat(diffs)), float(lo), float(hi)
-
-
-def paired_table(df: pd.DataFrame, ref: str, metrics: Sequence[str] = DEFAULT_METRICS,
-                 arms: Sequence[str] | None = None, n_boot: int = st.N_BOOT,
-                 min_pairs: int = 6) -> pd.DataFrame:
-    """One row per (arm, metric)"""
-    if ref not in set(df["arm"]):
-        raise ValueError(f"reference arm {ref!r} not in data")
-    arms = [a for a in (arms or sorted(set(df["arm"]))) if a != ref]
-    rows = []
-    for metric in metrics:
-        col, kind, tr, direction = METRICS[metric]
-        for arm in arms:
-            pf = pair_frame(df, ref, arm, metric)
-            n = len(pf)
-            if n < (min(min_pairs, MIN_PAIRS_CROSS_ONLY) if metric in CROSS_ONLY else min_pairs):
-                continue
-            point, lo, hi = cluster_ci(cell_differences(pf), kind, n_boot)
-            if kind == "binary":
-                mc = st.mcnemar_exact(pf["ref"].to_numpy() > 0.5, pf["arm"].to_numpy() > 0.5)
-                p, eff, eff_name = mc["p"], mc["diff"], "share diff"
-                extra = dict(b_ref_only=mc["b_ref_only"], c_arm_only=mc["c_arm_only"])
-                ref_v, arm_v = float(pf["ref"].mean()), float(pf["arm"].mean())
-            else:
-                w = st.wilcoxon_paired(pf["ref"].to_numpy(), pf["arm"].to_numpy())
-                p, eff, eff_name, extra = w["p"], w["r_rb"], "rank-biserial r", dict(n_nonzero=w["n_nonzero"])
-                ref_v, arm_v = float(np.median(pf["ref"])), float(np.median(pf["arm"]))
-            rows.append(dict(arm=arm, ref=ref, metric=metric, n_pairs=n, n_cells=pf["cluster"].nunique(),
-                             ref_value=ref_v, arm_value=arm_v, diff=point, diff_lo=lo, diff_hi=hi,
-                             diff_name="mean cell difference" if kind == "binary" else "median cell difference",
-                             p=p, effect=eff, effect_name=eff_name, direction=direction,
-                             dz=tf.cohens_dz(pf["arm"].to_numpy(float) - pf["ref"].to_numpy(float)), **extra))
-    out = pd.DataFrame(rows)
-    if len(out):
-        out["p_holm"] = np.nan
-        for metric in set(out["metric"]):
-            idx = out.index[out["metric"] == metric]
-            out.loc[idx, "p_holm"] = st.holm(out.loc[idx, "p"].to_numpy())
-    return out
-
-
-def mixed_model(df: pd.DataFrame, ref: str, arm: str, seed: int = st.BOOT_SEED) -> dict:
-    """crossed ~ arm + (1 | cell) + (1 | sut:task)"""
-    d = df[df["arm"].isin([ref, arm])].copy()
-    nan = dict(arm=arm, ref=ref, log_or=float("nan"), sd=float("nan"), lo=float("nan"), hi=float("nan"),
-               odds_ratio=float("nan"), n_runs=len(d), n_cells=int(d["cell_id"].nunique()) if len(d) else 0)
-    try:
-        from statsmodels.genmod.bayes_mixed_glm import BinomialBayesMixedGLM
-    except ImportError:
-        logger.warning("statsmodels not installed: mixed model skipped")
-        return nan
-    if d.empty or d["crossed"].nunique() < 2 or d["arm"].nunique() < 2:
-        return nan
-    d["y"] = d["crossed"].astype(int)
-    d["is_arm"] = (d["arm"] == arm).astype(int)
-    d["cellkey"] = d["task"].astype(str) + "/" + d["cell_id"].astype(str)
-    d["sut_task"] = d["sut"].astype(str) + ":" + d["task"].astype(str)
-    vc = {"cell": "0 + C(cellkey)"}
-    if d["sut_task"].nunique() > 1:
-        vc["sut_task"] = "0 + C(sut_task)"
-    np.random.seed(seed)
-    res = BinomialBayesMixedGLM.from_formula("y ~ is_arm", vc, d).fit_vb()
-    i = list(res.model.exog_names).index("is_arm")
-    m, s = float(res.fe_mean[i]), float(res.fe_sd[i])
-    return dict(nan, log_or=m, sd=s, lo=m - 1.96 * s, hi=m + 1.96 * s, odds_ratio=float(np.exp(m)))
 
