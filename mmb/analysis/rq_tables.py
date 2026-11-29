@@ -35,8 +35,6 @@ METHODS = ("a0", "a5", "a9")            # MMBA and the two baselines (balanced d
 VARIANTS = (("Full \\sysname", "a0", "min"), ("w/o margin guidance", "x1", "min"),
             ("Image only", "a7", "min"), ("Text only", "a6", "min"))
 # (MIMICRY-style and DeepJanus-style are compared with MMBA in RQ1/RQ2, not in the ablation table: user edit 2026-11-26)
-#: variants computed for EAbl* macros only (no table row, not in the paired-effect/Holm family); kept so text citing them compiles
-MACRO_ONLY_VARIANTS = (("MIMICRY-style", "a5", "min"), ("DeepJanus-style", "a9", "min"))
 VARIANT_KEYS = {"a0": "Full", "x1": "Unguided", "a7": "ImageOnly", "a6": "TextOnly", "a5": "Mimicry", "a9": "Janus"}
 
 CR = ("CR", "crossed", r"CR (\%)", 0)
@@ -49,7 +47,6 @@ FC = ("first_cross_eval", "first_cross_eval", "Calls to first", 0)
 MC = ("min_eval_idx", "min_eval_idx", "Calls to smallest", 0)
 MG = ("magnitude", "magnitude", "Magnitude", 3)
 WL = ("wall", "wall", "Runtime (s)", 0)
-
 
 
 def prepare(vdf: pd.DataFrame) -> pd.DataFrame:

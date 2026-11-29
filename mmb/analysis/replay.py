@@ -121,35 +121,6 @@ def agreement_row(it: dict, scorer) -> dict:
     return out
 
 
-def classify(a_cross: bool, b_cross: bool) -> str:
-    """Swap class of a verified crossing: (a) original image + edited question, (b) edited image + original question."""
-    return {(False, True): "image", (True, False): "text", (True, True): "either", (False, False): "joint"}[(a_cross, b_cross)]
-
-
-def swap_row(it: dict, scorer, label: str = "") -> dict:
-    """Modality attribution by swapping, all inputs scored alone on the canonical path: anchor, crossing, (a) original
-    image + edited question, (b) edited image + original question. Because the image depends only on the image block and
-    the question only on the text block, (a) and (b) are exactly the renderings of the crossing's genotype with the image
-    block, resp. the text block, set to zero."""
-    img0, img1 = _img(it["anchor_png"]), _img(it["cross_png"])
-    p0, p1 = it["anchor_prompt"], it["cross_prompt"]
-    g = lambda im, p: canonical_g(scorer, im, p, it["cands"], it["target"])
-    g0, gx, ga, gb = g(img0, p0), g(img1, p1), g(img0, p1), g(img1, p0)
-    side = np.sign(g0)
-    crosses = lambda x: bool(np.sign(x) != side)
-    verified = crosses(gx)
-    a0 = np.asarray(img0, dtype=np.int16)
-    return dict(run_dir=it["run_dir"], view=it["view"], label=label, sut=it["sut"],
-                **{k: it[k] for k in ("exp_id", "task", "arm", "rng_seed")}, seed_idx=it["stats"].get("seed_idx"),
-                g_anchor=g0, g_anchor_search=it["g_anchor_search"], g_cross=gx, g_cross_search=it["g_search"],
-                g_text_only=ga, g_image_only=gb, text_edited=p1 != p0,
-                image_edited=bool(np.abs(np.asarray(img1, dtype=np.int16) - a0).max() > 0) if img1.size == img0.size else True,
-                verified=verified, a_crosses=crosses(ga), b_crosses=crosses(gb),
-                cls=classify(crosses(ga), crosses(gb)) if verified else "unverified",
-                rel_text_only=ga / g0 if g0 else np.nan, rel_image_only=gb / g0 if g0 else np.nan,
-                rel_cross=gx / g0 if g0 else np.nan)
-
-
 def write_csv(rows: list[dict], out: Path) -> None:
     import csv
     out = Path(out)

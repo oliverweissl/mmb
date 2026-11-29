@@ -13,14 +13,11 @@ Usage::
 """
 from __future__ import annotations
 
-import argparse
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 from scipy import stats as sps
 
-from mmb.analysis.stats import BOOT_SEED, load_results
+from mmb.analysis.stats import BOOT_SEED
 
 #: arm id -> macro name
 ARMS = {"a0_directed": "Directed", "a5_mimicry_objective": "Mimicry", "a9_deepjanus": "Janus"}
@@ -84,15 +81,3 @@ def add_numbers(num, c: pd.DataFrame) -> None:
         num.add(["EHard", "Lo"] + tail, f"{r.lo:.2f}", "bootstrap 95% lower bound; " + d)
         num.add(["EHard", "Hi"] + tail, f"{r.hi:.2f}", "bootstrap 95% upper bound; " + d)
         num.add(["EHard", "N"] + tail, str(int(r.n)), "runs; " + d)
-
-
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("results")
-    a = ap.parse_args(argv)
-    print(correlations(frame(load_results([Path(a.results)]))).round(2).to_string())
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

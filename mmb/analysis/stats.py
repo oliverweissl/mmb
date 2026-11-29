@@ -117,14 +117,6 @@ def bootstrap_stat(
     return float(stat(v)), float(lo), float(hi)
 
 
-def share_curve(
-    first_cross: np.ndarray, crossed: np.ndarray, budgets: Sequence[int],
-) -> np.ndarray:
-    """Share of runs with a crossing within each budget (never-crossed runs count as not crossed)."""
-    fc = np.where(crossed, first_cross, np.inf).astype(float)
-    return np.array([(fc <= b).mean() for b in budgets])
-
-
 def curve_with_bands(
     df: pd.DataFrame, budgets: Sequence[int], n_boot: int = N_BOOT, seed: int = BOOT_SEED,
     cluster_col: str | None = None,
@@ -313,12 +305,6 @@ def arm_label(arm: str) -> str:
 def tex_escape(s: str) -> str:
     return (str(s).replace("\\", r"\textbackslash{}").replace("_", r"\_").replace("%", r"\%")
             .replace("&", r"\&").replace("#", r"\#"))
-
-
-def _fmt_p(p: float) -> str:
-    if p != p:
-        return "--"
-    return "<0.001" if p < 1e-3 else f"{p:.3f}"
 
 
 def _booktabs(colspec: str, header: list[str], rows: list[list[str]], caption: str | None = None,

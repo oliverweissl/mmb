@@ -47,8 +47,6 @@ logger = logging.getLogger(__name__)
 
 EPSILON = 1e-2
 
-#: Arms of the study (balanced design): MMBA, the two baselines, the ablations.
-ARMS = ("a0_directed", "a5_mimicry_objective", "a9_deepjanus", "a6_text_only", "a7_image_only", "x1_mmba_unguided")
 
 #: Per-row magnitude diagnostics of the trace (every arm): RMS pixel difference to the origin and the SUT text-embedding
 #: cosine distance to the original question, read at the first crossing.

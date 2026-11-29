@@ -12,10 +12,8 @@ Macros ETransfer{Count,N,Share,Ci}{Src}{Dst}{Task} and the mean off-diagonal sha
 """
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from mmb.analysis import stats as st
@@ -57,39 +55,3 @@ def mean_off_diagonal(rows: list[dict], task: str = "All") -> tuple[float, int]:
     r = [x for x in rows if x["task"] == task and x["src"] != x["dst"]]
     n = sum(x["n"] for x in r)
     return (sum(x["k"] for x in r) / n if n else float("nan")), n
-
-
-def matrix_tex(rows: list[dict], task: str = "All", names: dict | None = None) -> str:
-    names = names or {}
-    r = [x for x in rows if x["task"] == task]
-    srcs = sorted({x["src"] for x in r})
-    dsts = sorted({x["dst"] for x in r})
-    by = {(x["src"], x["dst"]): x for x in r}
-    body = []
-    for s in srcs:
-        cells = []
-        for d in dsts:
-            x = by.get((s, d))
-            cells.append("--" if x is None else f"{100 * x['share']:.1f} [{100 * x['lo']:.0f}--{100 * x['hi']:.0f}] ($n={x['n']}$)")
-        body.append(" & ".join([st.tex_escape(names.get(s, s))] + cells) + r" \\")
-    head = " & ".join([r"Found on $\downarrow$ / flips on $\rightarrow$"] + [st.tex_escape(names.get(d, d)) for d in dsts])
-    return ("\\begin{tabular}{@{}l" + "r" * len(dsts) + "@{}}\n\\toprule\n" + head + " \\\\\n\\midrule\n"
-            + "\n".join(body) + "\n\\bottomrule\n\\end{tabular}")
-
-
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("csv", nargs="+", type=Path)
-    ap.add_argument("--results", type=Path, default=None, help="collect.py CSV to join arm via run_dir")
-    ap.add_argument("--arm", default=None)
-    ap.add_argument("--out", type=Path, default=Path("results/transfer_matrix.csv"))
-    args = ap.parse_args(argv)
-    rows = matrix_rows(load_transfer(args.csv, args.results, args.arm))
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(rows).to_csv(args.out, index=False)
-    print(f"wrote {args.out}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

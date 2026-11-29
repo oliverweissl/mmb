@@ -54,17 +54,8 @@ def test_item_prompts_are_exact(tmp_path):
     (60, "Is there a cat in the image?", "either"),         # each alone flips
     (140, "Is there a dog here?", "unverified"),            # the stored crossing does not cross when scored alone
 ])
-def test_swap_classes(tmp_path, img1, q1, cls):
-    make_run(tmp_path, "r", img1=img1, q1=q1)
-    row = replay.swap_row(replay.items([tmp_path])[0], FakeScorer())
-    g0 = (140 / 255 - 0.5) * 10 + 2
-    assert row["g_anchor"] == pytest.approx(g0)
-    assert row["cls"] == cls and row["verified"] == (cls != "unverified")
-    assert row["text_edited"] == (q1 != "Is there a dog in the image?")
 
 
-def test_joint_class():
-    assert replay.classify(False, False) == "joint" and replay.classify(True, False) == "text"
 
 
 def test_transfer_skips_source_and_flags_flips(tmp_path):

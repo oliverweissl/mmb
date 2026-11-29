@@ -51,8 +51,6 @@ GRID_SUTS = ("qwen", "internvl", "ministral")
 DROPPED_ARMS = frozenset({"a1", "a2", "a3", "a4", "a8", "x2"})
 #: RQ4 ablation arms are reported on rng seed 0 only; their seed-1 runs are filtered before any output
 SEED0_ONLY_ARMS = frozenset({"a6", "a7", "x1"})
-#: primary comparisons: (compared arm, its id prefix); each against the reference a0, Holm across (task, SUT) strata
-PRIMARY_ARMS = (("a5_mimicry_objective", "a5"), ("a9_deepjanus", "a9"))
 SUT_NAMES = {"qwen": "Qwen3.5-4B (bf16)", "internvl": "InternVL3.5-4B (bf16)", "ministral": "Ministral-3-3B (bf16)"}
 TASK_NAMES = {"imagenet": "ImageNet class pairs", "pope": "POPE yes/no"}
 WRAP = "\\begin{adjustbox}{max width=\\linewidth}%s\\end{adjustbox}\n"
@@ -183,21 +181,6 @@ def scopes(df: pd.DataFrame, grid: Iterable[str]) -> dict[tuple[str, str], pd.Da
         for task in sorted(set(s["task"])):
             out[(sut, task)] = s[s["task"] == task]
     return out
-
-
-def keyed_summary_tex(frames: list[tuple[list[str], pd.DataFrame]], key_headers: list[str]) -> str:
-    """Summary table with leading key columns; a midrule between key groups; best values bold within each group."""
-    header = key_headers + st.SUMMARY_HEADER
-    body: list[str] = []
-    for gi, (keys, s) in enumerate(frames):
-        if gi:
-            body.append(r"\midrule")
-        for ri, row in enumerate(st.summary_rows(s)):
-            ks = [st.tex_escape(k) if ri == 0 else "" for k in keys]
-            body.append(" & ".join(ks + row) + r" \\")
-    colspec = "l" * (len(key_headers) + 1) + "rrrrrr"
-    return ("\\begin{tabular}{@{}" + colspec + "@{}}\n\\toprule\n" + " & ".join(header) + " \\\\\n\\midrule\n"
-            + "\n".join(body) + "\n\\bottomrule\n\\end{tabular}")
 
 
 def wrapped(tabular: str) -> str:
@@ -344,9 +327,6 @@ COUNT_METRICS = frozenset({"first_cross_eval", "min_eval_idx"})
 #: paired metrics compared on a log10 scale (paired.METRICS transform)
 LOG_METRICS = frozenset({"floor", "magnitude"})
 
-def _ci(v: float, lo: float, hi: float, d: int = 2) -> str:
-    return "--" if pd.isna(v) else f"{v:+.{d}f} [{lo:+.{d}f}, {hi:+.{d}f}]"
-
 
 def add_cluster_numbers(num: Numbers, sut: str, task: str, t: pd.DataFrame) -> None:
     for _, r in t.iterrows():
@@ -454,9 +434,6 @@ def add_cost_numbers(num: Numbers, sut: str, task: str, s: pd.DataFrame) -> None
         num.add(["ECost", "MedMagText"] + tail, f_smart(r.med_mag_text, 4), "median weighted text magnitude (w_txt x t); " + d)
         num.add(["ECost", "MedTextD"] + tail, f_smart(r.med_text_d, 3), "median MiniLM distance of the edited question; " + d)
         num.add(["ECost", "MedMinEvals"] + tail, f_smart(r.med_min_eval, 1), "median model calls to the smallest crossing; " + d)
-
-
-MODALITIES = (("image", "Image"), ("text", "Text"), ("joint", "Joint"))
 
 
 def add_wall_numbers(num: Numbers, sc: dict) -> None:

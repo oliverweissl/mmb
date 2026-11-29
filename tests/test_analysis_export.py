@@ -256,26 +256,6 @@ class TestTransfer:
 
 
 class TestGallery:
-    def test_selection_one_run_per_example_and_sut(self, tree):
-        _, csv = tree
-        df = export.st.load_results([csv])
-        picks = gallery.select_runs(df[df.sut.isin(export.GRID_SUTS)], "a0_directed", 2)
-        assert set(picks.task) <= {"imagenet", "pope"} and picks.crossed.all()
-        for _, t in picks.groupby("task"):
-            assert t.example.nunique() <= 3                              # two by text distance, one image-dominated
-            assert not t.duplicated(["example", "sut"]).any()
-            assert t.groupby("example").cell_id.nunique().max() == 1      # a row compares SUTs on one cell
-
-    def test_minimal_selection_by_magnitude(self, tree, tmp_path):
-        _, csv = tree
-        df = export.st.load_results([csv])
-        d = df[df.sut.isin(export.GRID_SUTS)]
-        picks = gallery.select_runs(d, "a0_directed", 2, minimal=True)
-        assert len(picks) and not picks.duplicated(["task", "example", "sut"]).any() and picks.magnitude.notna().all()
-        assert gallery.select_runs(d.drop(columns=["magnitude"]), "a0_directed", 2, minimal=True).empty
-        out = gallery.plot_gallery(picks, tmp_path / "gm.pdf", minimal=True)
-        assert out.exists()
-
     def test_teaser_by_magnitude_and_difference_panes(self, tree, tmp_path):
         _, csv = tree
         df = export.st.load_results([csv])
@@ -295,42 +275,3 @@ class TestGallery:
         assert gallery.select_examples(d[d.arm != "a0_directed"]) == []
         a = np.zeros((4, 4, 3), "uint8")
         assert gallery.diff_image(Image.fromarray(a), Image.fromarray(a)).max() == 0          # unchanged image: black pane
-
-    def test_selection_prefers_small_text_distance(self):
-        rows = []
-        for cell, (t0, t1) in {"c1": (0.30, 0.40), "c2": (0.02, 0.20), "c3": (0.04, 0.12), "c4": (0.50, 0.50)}.items():
-            for sut, tx in zip(("qwen", "internvl"), (t0, t1)):
-                rows.append(dict(arm="a0_directed", task="imagenet", sut=sut, cell_id=cell, crossed=True,
-                                 txt_mag_at_cross=tx, img_mag_at_cross=0.1, first_cross_eval=5, run_dir=f"{cell}{sut}"))
-        rows.append(dict(rows[0], cell_id="c1", run_dir="garbled", txt_mag_at_cross=0.9))   # worse repeat in one (cell, SUT)
-        p = gallery.select_runs(pd.DataFrame(rows), "a0_directed", 1)
-        cross = p[p.kind == "cross"]
-        assert list(cross.sort_values("example").cell_id.unique()) == ["c3"]             # smallest mean text distance first
-        assert "garbled" not in set(p.run_dir)
-        img = p[p.kind == "img"]
-        assert len(img) and img.cell_id.iloc[0] in {"c2"} and (img.txt_mag_at_cross < 0.05).any()
-
-    def test_failure_row(self, tree, tmp_path):
-        import json as _json
-        _, csv = tree
-        df = export.st.load_results([csv])
-        df = df[df.sut.isin(export.GRID_SUTS)]
-        fails = gallery.select_failures(df, "a0_directed")
-        assert len(fails) and (~fails.crossed).all() and not fails.duplicated(["task", "sut"]).any()
-        for rd in fails.run_dir:                     # synthetic closest-input artefacts
-            Image.fromarray(np.zeros((32, 32, 3), "uint8")).save(Path(rd) / "pareto_0.png")
-            (Path(rd) / "pareto_0.json").write_text(_json.dumps({"fitness": [0.3, 0.1, 0.1], "text": "Does the image show a dog?"}))
-        picks = pd.concat([gallery.select_runs(df, "a0_directed", 2).assign(kind="cross"), fails], ignore_index=True)
-        out = gallery.plot_gallery(picks, tmp_path / "gf.pdf")
-        assert out.read_bytes()[:4] == b"%PDF"
-
-    def test_plot_writes_pdf_and_survives_missing_image(self, tree, tmp_path):
-        root, csv = tree
-        df = export.st.load_results([csv])
-        picks = gallery.select_runs(df[df.sut.isin(export.GRID_SUTS)], "a0_directed", 2)
-        broken = picks.copy()
-        broken.loc[broken.index[0], "run_dir"] = str(tmp_path / "nonexistent")
-        with pytest.raises(FileNotFoundError):
-            gallery.plot_gallery(broken, tmp_path / "bad.pdf")
-        out = gallery.plot_gallery(picks, tmp_path / "g.pdf")
-        assert out.exists() and out.read_bytes()[:4] == b"%PDF"

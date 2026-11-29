@@ -22,7 +22,6 @@ task,sut,run_dir to override the selection. Missing images leave a labelled empt
 """
 from __future__ import annotations
 
-import argparse
 import json
 import textwrap
 from pathlib import Path
@@ -36,82 +35,8 @@ import pandas as pd  # noqa: E402
 from PIL import Image  # noqa: E402
 
 from mmb.analysis.crossing_files import first_crossing, minimal_crossing  # noqa: E402
-from mmb.analysis.stats import load_results  # noqa: E402
 
 SUT_LABELS = {"qwen": "Qwen3.5-4B", "internvl": "InternVL3.5-4B", "ministral": "Ministral-3-3B"}
-TASK_LABELS = {"imagenet": "ImageNet pairs", "pope": "POPE yes/no"}
-
-
-def select_runs(df: pd.DataFrame, arm: str = "a0_directed", per_task: int = 2,
-                suts: list[str] | None = None, img_dominated_max: float = 0.05, minimal: bool = False,
-                runs_root: Path | None = None) -> pd.DataFrame:
-    """Rows of df (one per chosen run) with an added 'example' index and a 'kind'; see the module docstring.
-
-    Text distance is the cosine distance of the text embedding at the first crossing (txt_mag_at_cross), image
-    distance the RMS (img_mag_at_cross); only diagnostic magnitudes are used when the data has them (never mixed
-    with optimised-fitness ones). Without magnitudes the fallback is the fewest evaluations to cross."""
-    d = df[(df["arm"] == arm) & df["crossed"].astype(bool)].copy()
-    if suts:
-        d = d[d["sut"].isin(suts)]
-    if minimal:
-        return _select_minimal(d, per_task, runs_root)
-    has_mag = "txt_mag_at_cross" in d and d["txt_mag_at_cross"].notna().any()
-    if has_mag:
-        d = d[d["txt_mag_at_cross"].notna()]
-    picks = []
-    for task, t in d.groupby("task", sort=True):
-        if has_mag:
-            key = ["txt_mag_at_cross", "img_mag_at_cross", "first_cross_eval", "run_dir"]
-        else:
-            key = ["first_cross_eval", "run_dir"]
-        best = t.sort_values(key).groupby(["cell_id", "sut"], as_index=False).first()
-        if has_mag:
-            stat = best.groupby("cell_id").agg(n_sut=("sut", "nunique"), txt=("txt_mag_at_cross", "mean"),
-                                               img=("img_mag_at_cross", "mean"), tmin=("txt_mag_at_cross", "min"))
-            order = stat.reset_index().sort_values(["n_sut", "txt", "img", "cell_id"], ascending=[False, True, True, True])
-        else:
-            stat = best.groupby("cell_id").agg(n_sut=("sut", "nunique"), mag=("img_mag_at_cross", "mean"))
-            order = stat.reset_index().sort_values(["n_sut", "mag", "cell_id"], ascending=[False, True, True])
-        chosen = list(order["cell_id"].head(per_task))
-        for ex, cell in enumerate(chosen):
-            rows = best[best["cell_id"] == cell].copy()
-            rows["example"], rows["kind"] = ex, "cross"
-            picks.append(rows)
-        if has_mag:   # one image-dominated example (text cosine < img_dominated_max), if any cell has one
-            cand = order[(order["tmin"] < img_dominated_max) & ~order["cell_id"].isin(chosen)]
-            if len(cand):
-                cand = cand.sort_values(["n_sut", "img", "txt", "cell_id"], ascending=[False, True, True, True])
-                rows = best[best["cell_id"] == cand.iloc[0]["cell_id"]].copy()
-                rows["example"], rows["kind"] = per_task, "img"
-                picks.append(rows)
-    return pd.concat(picks, ignore_index=True) if picks else d.iloc[0:0].assign(example=[], kind=[])
-
-
-def _select_minimal(d: pd.DataFrame, per_task: int, runs_root: Path | None) -> pd.DataFrame:
-    """Gallery on the smallest in-budget crossing (the method's output): runs with a stored min_cross.*, per task the
-    per_task cells that most SUTs cross, then the smallest mean magnitude; one further image-only example (question
-    unchanged on every SUT) when one exists."""
-    def has_min(rd) -> bool:
-        return minimal_crossing(_resolve(rd, runs_root)) is not None
-    if "magnitude" not in d or not len(d):
-        return d.iloc[0:0].assign(example=[], kind=[])
-    d = d[d["magnitude"].notna()]
-    d = d[np.array([has_min(r) for r in d["run_dir"]], dtype=bool)]
-    if not len(d):
-        return d.iloc[0:0].assign(example=[], kind=[])
-    d = d.assign(_txt=_truthy(d["min_text_changed"]).astype(int) if "min_text_changed" in d else 0)
-    picks = []
-    for task, t in d.groupby("task", sort=True):
-        best = t.sort_values(["magnitude", "run_dir"]).groupby(["cell_id", "sut"], as_index=False).first()
-        stat = best.groupby("cell_id").agg(n_sut=("sut", "nunique"), mag=("magnitude", "mean"), tsum=("_txt", "sum"))
-        order = stat.reset_index().sort_values(["n_sut", "mag", "cell_id"], ascending=[False, True, True])
-        chosen = list(order["cell_id"].head(per_task))
-        for ex, cell in enumerate(chosen):
-            picks.append(best[best["cell_id"] == cell].assign(example=ex, kind="cross"))
-        cand = order[(order["tsum"] == 0) & ~order["cell_id"].isin(chosen)]       # question unchanged on every SUT
-        if len(cand):
-            picks.append(best[best["cell_id"] == cand.iloc[0]["cell_id"]].assign(example=per_task, kind="img"))
-    return pd.concat(picks, ignore_index=True).drop(columns="_txt") if picks else d.iloc[0:0].assign(example=[], kind=[])
 
 
 def _truthy(s: pd.Series) -> pd.Series:
@@ -123,19 +48,6 @@ def _resolve(run_dir, runs_root: Path | None) -> Path:
     if not p.is_absolute() and runs_root is not None and not p.exists():
         p = Path(runs_root) / p
     return p
-
-
-def select_failures(df: pd.DataFrame, arm: str = "a0_directed", suts: list[str] | None = None) -> pd.DataFrame:
-    """One typical failure per (task, SUT): among runs of arm without a crossing, the run with the median floor
-    (not the best or the worst), so the row shows what a typical unsuccessful search looks like."""
-    d = df[(df["arm"] == arm) & ~df["crossed"].astype(bool)].copy()
-    if suts:
-        d = d[d["sut"].isin(suts)]
-    rows = []
-    for (task, sut), g in d.groupby(["task", "sut"], sort=True):
-        g = g.sort_values(["floor_nats", "run_dir"]).reset_index(drop=True)
-        rows.append(g.iloc[[len(g) // 2]].assign(kind="fail"))
-    return pd.concat(rows, ignore_index=True) if rows else d.iloc[0:0]
 
 
 def _closest_pareto(run_dir: Path):
@@ -180,96 +92,12 @@ def _load(run_dir: Path, runs_root: Path | None, fail: bool = False, minimal: bo
     return stats, fc, o, c
 
 
-def _fmt_g(v) -> str:
-    return "n/a" if v is None or (isinstance(v, float) and np.isnan(v)) else f"{float(v):+.2f}"
-
-
 def _wrap(s: str, width: int, lines: int = 2) -> str:
     w = textwrap.wrap(s, width)
     if len(w) > lines:
         w = w[:lines]
         w[-1] = w[-1][: max(0, width - 3)] + "..."
     return "\n".join(w)
-
-
-def plot_gallery(picks: pd.DataFrame, out: Path | str, *, runs_root: Path | None = None,
-                 width_in: float = 7.0, img_in: float = 0.85, minimal: bool = False) -> Path:
-    plt.rcParams.update({"pdf.fonttype": 42, "ps.fonttype": 42, "font.size": 6})
-    tasks = [t for t in ("imagenet", "pope") if t in set(picks["task"])] or sorted(set(picks["task"]))
-    suts = [s for s in SUT_LABELS if s in set(picks["sut"])] or sorted(set(picks["sut"]))
-    is_fail = picks["kind"].eq("fail") if "kind" in picks else pd.Series(False, index=picks.index)
-    n_ex = int(picks.loc[~is_fail, "example"].max()) + 1 if (~is_fail).any() else 1
-    has_fail = bool(is_fail.any())
-    rows = [(t, e) for t in tasks for e in range(n_ex + (1 if has_fail else 0))]
-    lab_w, head_h, txt_h, gap, title_h = 0.35, 0.22, 0.62, 0.08, 0.14
-    tile_w = (width_in - lab_w) / max(1, len(suts))
-    tile_h = title_h + img_in + txt_h + gap
-    height = head_h + tile_h * len(rows)
-    fig = plt.figure(figsize=(width_in, height))
-
-    def axes(x, y, w, h):
-        a = fig.add_axes([x / width_in, 1 - (y + h) / height, w / width_in, h / height])
-        a.set_axis_off()
-        return a
-
-    for j, s in enumerate(suts):
-        a = axes(lab_w + j * tile_w, 0, tile_w, head_h)
-        a.text(0.5, 0.5, SUT_LABELS.get(s, s), ha="center", va="center", fontsize=7, fontweight="bold",
-               transform=a.transAxes)
-    for i, (t, e) in enumerate(rows):
-        y0 = head_h + i * tile_h
-        if e == 0:
-            a = axes(0, y0, lab_w, tile_h * (n_ex + (1 if has_fail else 0)))
-            a.text(0.5, 0.5, TASK_LABELS.get(t, t), rotation=90, ha="center", va="center", fontsize=7,
-                   fontweight="bold", transform=a.transAxes)
-        for j, s in enumerate(suts):
-            fail = has_fail and e == n_ex
-            if fail:
-                r = picks[(picks["task"] == t) & (picks["sut"] == s) & is_fail]
-            else:
-                r = picks[(picks["task"] == t) & (picks["sut"] == s) & (picks["example"] == e) & ~is_fail]
-            x0 = lab_w + j * tile_w + (tile_w - 2 * img_in - 0.06) / 2
-            if r.empty:
-                a = axes(x0, y0 + title_h, 2 * img_in + 0.06, img_in)
-                a.text(0.5, 0.5, "no failure run" if fail else "no crossing run", ha="center", va="center", fontsize=6, color="0.5",
-                       transform=a.transAxes)
-                continue
-            r = r.iloc[0]
-            stats, fc, o, c = _load(Path(r["run_dir"]), runs_root, fail, minimal)
-            for k, (img, cap) in enumerate(((o, "anchor"), (c, "closest input, no crossing" if fail else ("minimal crossing" if minimal else "first crossing")))):
-                a = axes(x0 + k * (img_in + 0.06), y0 + title_h, img_in, img_in)
-                if img is not None:
-                    a.imshow(np.asarray(img))
-                else:
-                    a.text(0.5, 0.5, "missing", ha="center", va="center", fontsize=6, color="0.5",
-                           transform=a.transAxes)
-                a.set_title(cap, fontsize=5.5, pad=1)
-            meta = stats.get("seed_metadata") or {}
-            q0 = meta.get("prompt_template") or stats.get("prompt_template") or ""
-            q1 = fc.get("text") or ""
-            g0 = stats.get("anchor_g")
-            cand = " / ".join(map(str, (stats.get("class_a"), stats.get("class_b"))))
-            txt = [f"options: {cand}", "Q: " + _wrap(q0, 46, 1)]
-            kind = r.get("kind") if hasattr(r, "get") else None
-            if not fail and kind == "img":
-                txt[0] += "  [image-dominated]"
-            if q1 and q1 != q0:
-                txt.append("Q': " + _wrap(q1, 46, 2))
-            else:
-                txt.append("Q': unchanged")
-            if fail:
-                m = fc.get("min_abs_g")
-                txt.append(f"g: {_fmt_g(g0)}; closest |g| = " + ("n/a" if m is None else f"{m:.2f}") + " (budget exhausted)")
-            else:
-                txt.append(f"g: {_fmt_g(g0)} \u2192 {_fmt_g(fc.get('g'))}  (eval {fc.get('eval_idx', '?')})")
-            a = axes(x0, y0 + title_h + img_in + 0.04, 2 * img_in + 0.06, txt_h)
-            a.text(0, 1, "\n".join(txt), va="top", ha="left", fontsize=5, linespacing=1.15,
-                   transform=a.transAxes)
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out)
-    plt.close(fig)
-    return out
 
 
 def select_examples(df: pd.DataFrame, ref: str = "a0_directed", runs_root: Path | None = None,
@@ -409,33 +237,3 @@ def plot_teaser(examples: list[dict], out: Path | str, *, runs_root: Path | None
     fig.savefig(out)
     plt.close(fig)
     return out
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("csv", nargs="+", type=Path)
-    ap.add_argument("--out", type=Path, default=Path("results/figures/gallery.pdf"))
-    ap.add_argument("--arm", default="a0_directed")
-    ap.add_argument("--per-task", type=int, default=2)
-    ap.add_argument("--runs-root", type=Path, default=None, help="base for relative run_dir values")
-    ap.add_argument("--runs", type=Path, default=None, help="CSV task,sut,run_dir overriding the selection")
-    ap.add_argument("--minimal", action="store_true", help="show the minimal crossing (min_cross.png) instead of the first")
-    ap.add_argument("--failures", action="store_true", help="add a typical no-crossing row (median floor) per task")
-    ap.add_argument("--sut", action="append", default=[], help="restrict to these SUTs")
-    args = ap.parse_args(argv)
-    df = load_results(args.csv)
-    if args.runs:
-        picks = pd.read_csv(args.runs)
-        picks["example"] = picks.groupby(["task", "sut"]).cumcount()
-    else:
-        picks = select_runs(df, args.arm, args.per_task, args.sut or None, minimal=args.minimal, runs_root=args.runs_root)
-    if args.failures and not args.runs:
-        picks = pd.concat([picks.assign(kind="cross"), select_failures(df, args.arm, args.sut or None)], ignore_index=True)
-    if picks.empty:
-        raise SystemExit("no crossing runs to show")
-    print(f"wrote {plot_gallery(picks, args.out, runs_root=args.runs_root, minimal=args.minimal)}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -46,13 +46,6 @@ class TestIntervals:
 
 
 class TestCurve:
-    def test_share_at_budgets_hand_computed(self):
-        # runs: cross at 1, 5, 5, 100, never  -> share(b) = #{first<=b} / 5
-        first = np.array([1, 5, 5, 100, 100.0])
-        crossed = np.array([True, True, True, True, False])
-        s = st.share_curve(first, crossed, [1, 4, 5, 99, 100])
-        assert s.tolist() == [0.2, 0.2, 0.6, 0.6, 0.8]
-
     def test_curve_table_shares_wilson_and_bands(self):
         df = frame("a", [1, 5, 5, 100, None])
         c = st.curve_with_bands(df, [1, 5, 100], n_boot=500)
