@@ -3,8 +3,13 @@
 One knob per modality: the manipulator multiplies the image block by w_img and the text magnitude by w_txt (the
 optimizer never sees them; (1, 1) = uncalibrated). A calibration STEP is one (w_img, w_txt) setting, run with the
 text-only (a6) and the image-only (a7) arm on the held-out calibration cells (cells/<task>_calib.yaml), same SUTs,
-seeds and budget as the study. Target: text-only and image-only cross about equally often (exact McNemar on matched
-(task, SUT, cell, seed) pairs, p >= 0.05 = "balanced"), both mostly crossing; raise w_txt before lowering w_img.
+seeds and budget as the study. The calibration has one rule, starting at (1, 1):
+
+    powerful  both text-only and image-only cross in at least 50% of the runs (MIN_CR)
+    balanced  their closest approaches (collect "closest") on matched (task, SUT, cell, seed) pairs are not
+              distinguishable by a paired Wilcoxon signed-rank test (p >= 0.05)
+    next step a modality below 50% gets its weight doubled; once both are powerful, the stronger one (lower median
+              closest approach) moves halfway back towards its previous weight; stop at the first step that is both.
 
 Usage::
 
@@ -35,17 +40,18 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import yaml  # noqa: E402
 
-from mmb.analysis.stats import load_results, mcnemar_exact, wilson  # noqa: E402
+from mmb.analysis.stats import load_results, wilcoxon_paired, wilson  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 TEXT_ARM, IMAGE_ARM = "a6_text_only", "a7_image_only"
 PAIR_KEYS = ["task", "sut", "cell_id", "rng_seed"]
 ALPHA = 0.05
+MIN_CR = 50.0          # % of runs each modality must cross on its own
 TRAJ_COLUMNS = ["step", "label", "exp_id", "w_img", "w_txt", "scope", "pairs",
                 "text_k", "text_n", "text_cr", "text_lo", "text_hi",
                 "image_k", "image_n", "image_cr", "image_lo", "image_hi",
-                "text_only", "image_only", "p_mcnemar", "balanced", "text_mag_med", "image_mag_med",
+                "p_wilcoxon", "powerful", "balanced", "done", "text_mag_med", "image_mag_med",
                 "text_close_q1", "text_close_med", "text_close_q3", "image_close_q1", "image_close_med", "image_close_q3",
                 "final"]
 
@@ -110,7 +116,6 @@ def step_rows(df: pd.DataFrame, step: int, label: str, final: bool = False) -> l
         i = d[d["arm"] == IMAGE_ARM].set_index(PAIR_KEYS)
         both = t.index.intersection(i.index)
         tc, ic = t.loc[both, "crossed"].astype(bool), i.loc[both, "crossed"].astype(bool)
-        mc = mcnemar_exact(tc.to_numpy(), ic.to_numpy()) if len(both) else dict(b_ref_only=0, c_arm_only=0, p=float("nan"))
         tk, ik, n = int(tc.sum()), int(ic.sum()), int(len(both))
         tl, th = wilson(tk, n)
         il, ih = wilson(ik, n)
@@ -120,13 +125,17 @@ def step_rows(df: pd.DataFrame, step: int, label: str, final: bool = False) -> l
             v = x["closest"].dropna().astype(float) if "closest" in x else pd.Series(dtype=float)
             return [float(v.quantile(q)) for q in (0.25, 0.5, 0.75)] if len(v) else [float("nan")] * 3
         tq, iq = close(t.loc[both]), close(i.loc[both])
+        pair = pd.DataFrame({"t": t.loc[both, "closest"], "i": i.loc[both, "closest"]}).dropna() if "closest" in d else []
+        p = wilcoxon_paired(pair["t"].to_numpy(), pair["i"].to_numpy())["p"] if len(pair) else float("nan")
+        powerful = bool(n) and min(tk, ik) / n * 100 >= MIN_CR
+        balanced = bool(p >= ALPHA)                     # False for nan
         rows.append(dict(step=step, label=label, exp_id=";".join(sorted(set(d["exp_id"].dropna().astype(str)))),
                          w_img=_mode(d["w_img"]) if "w_img" in d else float("nan"),
                          w_txt=_mode(d["w_txt"]) if "w_txt" in d else float("nan"), scope=scope, pairs=n,
                          text_k=tk, text_n=n, text_cr=100 * tk / n if n else float("nan"), text_lo=100 * tl, text_hi=100 * th,
                          image_k=ik, image_n=n, image_cr=100 * ik / n if n else float("nan"), image_lo=100 * il,
-                         image_hi=100 * ih, text_only=mc["b_ref_only"], image_only=mc["c_arm_only"], p_mcnemar=mc["p"],
-                         balanced=bool(mc["p"] >= ALPHA) if mc["p"] == mc["p"] else False,
+                         image_hi=100 * ih, p_wilcoxon=p, powerful=powerful, balanced=balanced,
+                         done=powerful and balanced,
                          text_mag_med=mag(t.loc[both]), image_mag_med=mag(i.loc[both]),
                          text_close_q1=tq[0], text_close_med=tq[1], text_close_q3=tq[2],
                          image_close_q1=iq[0], image_close_med=iq[1], image_close_q3=iq[2], final=final))
@@ -161,9 +170,9 @@ def _fmt_w(v: float) -> str:
 
 def plot_trajectory(traj: pd.DataFrame, out: Path | str) -> Path:
     """Two-panel figure of the pooled rows, one x position per step (tick: step and w_img/w_txt):
-    (a) text-only and image-only crossing share with Wilson 95% intervals, exact McNemar p above each step;
+    (a) text-only and image-only crossing share with Wilson 95% intervals and the 50% line (powerful);
     (b) closest approach of the runs (min signed margin / anchor margin: 1 = anchor, 0 = border, < 0 = crossed),
-    median with interquartile range. Text dark/solid/circles, image grey/dashed/squares (greyscale-safe)."""
+    median with interquartile range, paired Wilcoxon p above each step (balanced). Text dark/solid/circles, image grey/dashed/squares (greyscale-safe)."""
     t = traj[traj["scope"] == "pooled"].sort_values("step")
     plt.rcParams.update({"pdf.fonttype": 42, "ps.fonttype": 42, "font.size": 7, "axes.linewidth": 0.6})
     fig, (a, b) = plt.subplots(1, 2, figsize=(6.8, 2.4))
@@ -181,18 +190,20 @@ def plot_trajectory(traj: pd.DataFrame, out: Path | str) -> Path:
             b.errorbar(s + off, m, yerr=e, color=c, linestyle=ls, marker=mk, markersize=3.5, linewidth=0.9,
                        elinewidth=0.7, capsize=2, label=lab)
     for r in t.itertuples():
-        if r.p_mcnemar == r.p_mcnemar:
-            a.annotate(f"p={r.p_mcnemar:.2g}", (r.step, 103), fontsize=5.5, ha="center", va="bottom")
-    a.set_ylim(0, 112)
+        if r.p_wilcoxon == r.p_wilcoxon:
+            b.annotate(f"p={r.p_wilcoxon:.2g}", (r.step, 1.17), fontsize=5.5, ha="center", va="bottom")
+    a.axhline(MIN_CR, color="0.3", linewidth=0.6, linestyle=":")
+    a.annotate("50%", (0.99, MIN_CR), xycoords=("axes fraction", "data"), fontsize=5.5, ha="right", va="bottom", color="0.3")
+    a.set_ylim(0, 105)
     a.set_ylabel("runs crossed (%)")
-    a.set_title("(a) crossing share, Wilson 95%; exact McNemar p", fontsize=7, loc="left")
+    a.set_title("(a) crossing share, Wilson 95%", fontsize=7, loc="left")
     b.axhline(0, color="0.3", linewidth=0.6)
     b.axhline(1, color="0.75", linewidth=0.5, linestyle=":")
     b.annotate("border", (0.01, 0), xycoords=("axes fraction", "data"), fontsize=5.5, va="bottom", color="0.3")
     b.annotate("anchor", (0.01, 1), xycoords=("axes fraction", "data"), fontsize=5.5, va="bottom", color="0.5")
-    b.set_ylim(-0.6, 1.15)
+    b.set_ylim(-0.6, 1.3)
     b.set_ylabel("closest approach ($g_{min}/g_0$)")
-    b.set_title("(b) closest approach per run, median and IQR", fontsize=7, loc="left")
+    b.set_title("(b) closest approach, median and IQR; Wilcoxon p", fontsize=7, loc="left")
     for ax in (a, b):
         ax.set_xticks(s)
         ax.set_xticklabels([f"{r.step}\n{_fmt_w(r.w_img)}/{_fmt_w(r.w_txt)}" for r in t.itertuples()], fontsize=6)

@@ -868,7 +868,7 @@ def step_word(k: int) -> str:
 
 def add_calib_numbers(num: "Numbers", calib_dir: Path, figs: Path | None = None) -> None:
     """ECalibTraj*: the weight calibration (mmb.analysis.calibration) from <calib_dir>/trajectory.csv, pooled rows:
-    ECalibTraj<Step|Final><Text|Image><Cr|Lo|Hi>, ...P, ...Pairs, ...Disc, ...WImg, ...WTxt (step words = the step
+    ECalibTraj<Step|Final><Text|Image><Cr|Lo|Hi|Close|Mag>, ...P (paired Wilcoxon), ...Pairs, ...WImg, ...WTxt (step words = the step
     number spelled out; the adopted step is 'Final'); figures/calib-trajectory.pdf via calibration.plot_trajectory."""
     traj = Path(calib_dir) / "trajectory.csv"
     if not traj.exists():
@@ -892,11 +892,8 @@ def add_calib_numbers(num: "Numbers", calib_dir: Path, figs: Path | None = None)
             m = r.get(f"{mod}_mag_med")
             if m is not None and not pd.isna(m):
                 num.add(["ECalibTraj", key, nm, "Mag"], f_smart(float(m), 4), f"{lab}: median magnitude of {mod}-only smallest crossings")
-        num.add(["ECalibTraj", key, "P"], f_p(float(r["p_mcnemar"])), f"{lab}: exact McNemar p, text-only vs image-only")
+        num.add(["ECalibTraj", key, "P"], f_p(float(r["p_wilcoxon"])), f"{lab}: paired Wilcoxon p of the closest approach, text-only vs image-only")
         num.add(["ECalibTraj", key, "Pairs"], str(int(r["pairs"])), f"{lab}: matched pairs")
-        if "text_only" in r and not pd.isna(r["text_only"]):
-            num.add(["ECalibTraj", key, "Disc"], f"{int(r['text_only'])}:{int(r['image_only'])}",
-                    f"{lab}: discordant pairs (text only : image only)")
         for col, nm in (("w_img", "WImg"), ("w_txt", "WTxt")):
             if col in r and not pd.isna(r[col]):
                 num.add(["ECalibTraj", key, nm], f"{float(r[col]):g}", f"{lab}: block weight {col}")

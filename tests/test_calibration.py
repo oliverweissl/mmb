@@ -17,12 +17,13 @@ def runs(exp, w_img, w_txt, text_cross, image_cross, task="pope"):
 
 
 def test_step_rows_hand_computed():
-    # 10 pairs: text crosses 2, image crosses 9; discordant: image only 7, text only 0 -> p = 2 * 0.5^7
+    # 10 pairs: text crosses 2, image crosses 9; closest differs (0.5 vs -0.1) in 7 pairs, all one way -> p = 2 * 0.5^7
     d = runs("CALIB_s0", 1.0, 1.0, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1, 1, 1, 1, 0])
     r = cal.step_rows(d, 1, "s0")[0]
     assert r["scope"] == "pooled" and r["pairs"] == 10 and (r["text_k"], r["image_k"]) == (2, 9)
-    assert (r["text_only"], r["image_only"]) == (0, 7) and r["p_mcnemar"] == pytest.approx(2 * 0.5 ** 7)
-    assert r["balanced"] is False and r["text_cr"] == 20 and r["image_cr"] == 90
+    assert r["p_wilcoxon"] == pytest.approx(2 * 0.5 ** 7)
+    assert r["balanced"] is False and r["powerful"] is False and r["done"] is False
+    assert r["text_cr"] == 20 and r["image_cr"] == 90
     assert r["text_lo"] < 20 < r["text_hi"] and (r["w_img"], r["w_txt"]) == (1.0, 1.0)
     assert r["text_mag_med"] == pytest.approx(0.15)
     assert r["text_close_med"] == pytest.approx(0.5) and r["image_close_med"] == pytest.approx(-0.1)
@@ -37,7 +38,8 @@ def test_trajectory_order_scopes_and_final(tmp_path):
     assert list(t["step"]) == [1, 1, 2, 2, 2] and list(t["scope"]) == ["pooled", "pope", "pooled", "imagenet", "pope"]
     p = t[t.scope == "pooled"].set_index("step")
     assert p.loc[2, "pairs"] == 6 and p.loc[2, "w_txt"] == 2.0 and bool(p.loc[2, "final"]) and not bool(p.loc[1, "final"])
-    assert bool(p.loc[2, "balanced"])                         # 4 vs 6 crossed, 2 discordant: p = 0.5
+    assert bool(p.loc[2, "balanced"])                         # 2 discordant pairs: Wilcoxon p = 0.5
+    assert bool(p.loc[2, "powerful"]) and bool(p.loc[2, "done"]) and not bool(p.loc[1, "powerful"])
     out = cal.plot_trajectory(t, tmp_path / "f" / "calib-trajectory.pdf")
     assert out.read_bytes().startswith(b"%PDF")
 
