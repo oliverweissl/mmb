@@ -383,24 +383,6 @@ class BatchArtefactSUT(FakeSUT):
         return torch.stack([torch.tensor([-0.1 - 60.0 * self._dev(im), -1.0, -5.0]) for im in images])
 
 
-def test_batch_artefact_crossing_is_not_confirmed(config, manipulator, objectives, seed):
-    """A crossing that only exists on the batched path is reported unconfirmed, with no boundary pair."""
-    import dataclasses
-    from mmb.optimizer.mmba import MMBAOptimizer
-    cfg = dataclasses.replace(config, generations=6, pop_size=10,
-                              sut=dataclasses.replace(config.sut, batched_scoring=True))
-    opt = MMBAOptimizer(space=None, num_objectives=3, pop_size=10, seed=0)
-    VLMBoundaryTester(sut=BatchArtefactSUT(), manipulator=manipulator, optimizer=opt, objectives=objectives,
-                      config=cfg).test([seed])
-    run = next(cfg.save_dir.iterdir())
-    assert (run / "min_cross.json").exists()
-    mc = json.load(open(run / "min_cross.json"))
-    bp = json.load(open(run / "boundary_pair.json"))
-    assert mc["within_budget"] and mc["g"] < 0 and mc["g_canonical"] > 0 and not mc["confirmed"]
-    assert bp["pair_source"] == "none" and bp["confirmed"] is False and bp["nb_extra_calls"] >= 3
-    assert bp["search_scoring"] == "batched" and bp["canonical_consistent"] is None
-
-
 def test_non_canonical_scoring_warns_loudly(config, manipulator, objectives, caplog):
     import dataclasses
     import logging

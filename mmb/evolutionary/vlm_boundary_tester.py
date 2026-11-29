@@ -250,28 +250,19 @@ class VLMBoundaryTester(SMOO):
     def test(
         self,
         seeds: Sequence[SeedTriple],
-        worker_id: int | None = None,
-        worker_stride: int | None = None,
     ) -> None:
         """Run boundary testing for all seeds."""
         indexed_seeds = apply_seed_filter(
             list(seeds), self._config.seeds.filter_indices,
         )
 
-        if worker_id is not None and worker_stride is not None:
-            before = len(indexed_seeds)
-            indexed_seeds = indexed_seeds[worker_id::worker_stride]
-            logger.info(
-                "Worker %d/%d: %d/%d seeds assigned",
-                worker_id, worker_stride, len(indexed_seeds), before,
-            )
 
         if not indexed_seeds:
             logger.warning("No seeds after filter — nothing to test.")
             return
 
         n_gens = self._config.generations
-        pbar = tqdm(total=n_gens, unit="gen", position=worker_id or 0)
+        pbar = tqdm(total=n_gens, unit="gen", position=0)
 
         for pos, (seed_idx, seed) in enumerate(indexed_seeds):
             pbar.reset()
@@ -285,30 +276,6 @@ class VLMBoundaryTester(SMOO):
 
         pbar.close()
 
-
-    def run_one_seed(
-        self,
-        seed_idx: int,
-        seed: SeedTriple,
-        run_dir: Path | None = None,
-        reset_optimizer: bool = False,
-    ) -> list:
-        """Run optimisation for a single seed; return Pareto candidates."""
-        pbar = tqdm(
-            total=self._config.generations,
-            unit="gen",
-            position=0,
-            desc=f"seed_{seed_idx} {seed.class_a} vs {seed.class_b}",
-        )
-        try:
-            self._run_seed(seed_idx, seed, pbar, run_dir=run_dir)
-        finally:
-            pbar.close()
-        pareto = list(self._optimizer.best_candidates)
-        if reset_optimizer:
-            self._optimizer.reset()
-            self._cleanup()
-        return pareto
 
     def _run_seed(
         self,
@@ -732,7 +699,6 @@ class VLMBoundaryTester(SMOO):
         origin_tensor: Tensor,
         categories: tuple[str, ...],
         answer_suffix: str,
-        sut_progress_desc: str | None = None,
     ) -> list[dict[str, Any]]:
         """Evaluate one generation and advance the optimizer."""
         genotypes = self._optimizer.get_x_current()
@@ -743,31 +709,15 @@ class VLMBoundaryTester(SMOO):
 
         logits_list: list[Tensor] = []
         cache_hits: list[bool] = []
-        iterator = zip(images, texts)
-        if sut_progress_desc is not None:
-            iterator = tqdm(
-                iterator,
-                total=len(images),
-                desc=sut_progress_desc,
-                unit="call",
-                leave=False,
-            )
-        if getattr(self._config.sut, "batched_scoring", False) and hasattr(self._sut, "process_batch"):
-            with distlock.lock(self._sut.device_str):
-                logits = self._sut.process_batch(
-                    images, [t + answer_suffix for t in texts], tuple(categories),
-                )
-            cache_hits = [False] * len(texts)
-        else:
-            with distlock.lock(self._sut.device_str):
-                for img, txt in iterator:
-                    logits_list.append(
-                        self._sut.process_input(
-                            img, text=txt + answer_suffix, categories=categories,
-                        )
+        with distlock.lock(self._sut.device_str):
+            for img, txt in zip(images, texts):
+                logits_list.append(
+                    self._sut.process_input(
+                        img, text=txt + answer_suffix, categories=categories,
                     )
-                    cache_hits.append(self._sut.last_call_cached)
-            logits = torch.stack(logits_list)
+                )
+                cache_hits.append(self._sut.last_call_cached)
+        logits = torch.stack(logits_list)
         self._maybe_save_first_cross(gen, genotypes, images, texts, logits, target_classes)
         if hasattr(self._optimizer, "observe_margin") and getattr(self, "_anchor_eval", None):
             ia_, ib_ = target_classes
