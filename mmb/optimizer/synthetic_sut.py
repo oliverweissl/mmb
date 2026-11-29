@@ -1,16 +1,4 @@
-"""Synthetic SUTs with a known boundary in genotype space (tests, figures).
-
-A synthetic SUT maps a population of genotypes to the signed margin
-m = sign(g_anchor) * g used by MMBA (m > 0: nominal answer, m < 0: crossed;
-m(0) = base > 0). It has an image part that is smooth (linear) in the image
-block and a text part that is piecewise constant in t (bands of width
-1/n_bands, as the manipulator's text output changes stepwise):
-
-    m(g) = base - k_img * mean(c * d) - k_txt * floor(t * n_bands) / n_bands
-
-with d a fixed +-1 pattern. Along the global scale line scale(g, lam) the
-crossing lam is known in closed form for image-only and text-only genotypes.
-"""
+"""Synthetic SUTs with a known boundary in genotype space (tests, figures)."""
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -1,13 +1,4 @@
-"""Low-rank bases of the VQGAN latent for the continuous image block (2026-11-28).
-
-Moved from scripts/analysis/image_pilot_latent.py (the Step-0 pilot, docs/figs/image_pilot).
-A basis is d orthonormal vectors of the (ch, h, w) latent, returned as a (d, ch, h, w) array.
-
-* ``dct``: the lowest 2-D DCT frequencies (DC skipped) x every channel;
-* ``dctmid``: the same, 15 frequencies further up (mid frequencies);
-* ``bump``: Gaussian bumps on a coarse grid x every channel.
-d must be a multiple of the channel count (4 for f8-16384).
-"""
+"""Low-rank bases of the VQGAN latent for the continuous image block (2026-11-28)."""
 from __future__ import annotations
 
 import math

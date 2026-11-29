@@ -1,24 +1,4 @@
-"""Shared resume support for the boundary-test runners.
-
-An interrupted run leaves finished seed dirs on disk. The evolutionary
-runner (``run_boundary_test.py``) can skip those and re-run only the unfinished
-complement. *Discovering* the seed dirs is injected by the caller via
-:class:`SeedDirProbe`; everything downstream — partial cleanup, index-drift
-sanity-checking against the regenerated seed pool, and narrowing
-``filter_indices`` to the unfinished complement — is shared here.
-
-On-disk contract per pipeline:
-
-==============  =====================================  =================
-pipeline        seed dir                               completion marker
-==============  =====================================  =================
-evolutionary    ``<save_dir>/<name>_seed_<idx>_<ts>/``  ``stats.json``
-boundary-pair   ``<save_dir>/<name>/seed_<idx>_<ts>/``  ``manifest.json``
-==============  =====================================  =================
-
-The ``seed_metadata`` block used for drift detection lives in ``stats.json``
-for both (boundary-pair reads the sibling ``evolutionary/stats.json``).
-"""
+"""Shared resume support for the boundary-test runners."""
 
 from __future__ import annotations
 
@@ -36,9 +16,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Concrete ``seed_metadata`` fields compared between a finished seed dir and
-# the regenerated pool to catch silent seed-index drift: the config changed
-# since the original run, so index N now maps to a different seed.
 DEFAULT_SANITY_FIELDS: tuple[str, ...] = (
     "anchor_class_concrete",
     "target_class_concrete",
@@ -47,27 +24,12 @@ DEFAULT_SANITY_FIELDS: tuple[str, ...] = (
     "seed_idx_in_class",
 )
 
-# Read failures that mean "this finished dir is unusable — re-run the seed"
-# rather than "abort the whole resume": missing/locked files (OSError), bad
-# JSON (ValueError, which JSONDecodeError subclasses), absent keys (KeyError),
-# or a non-int seed_idx (TypeError). Anything else propagates.
 _READ_ERRORS = (OSError, ValueError, KeyError, TypeError)
 
 
 @dataclass(frozen=True)
 class SeedDirProbe:
-    """Layout adapter telling the scanner how to read one pipeline's dirs.
-
-    :param iter_seed_dirs: Yields candidate seed dirs for ``(save_dir, name)``.
-        Non-directories among the results are ignored by the scanner.
-    :param is_finished: True iff the dir holds its completion marker.
-    :param read_seed_idx: Persisted 0-based seed index for a finished dir.
-    :param read_metadata: The dir's ``seed_metadata`` mapping, or ``None`` if
-        the marker exists but metadata is absent.
-
-    ``read_seed_idx`` / ``read_metadata`` may raise on a corrupt dir; the
-    scanner catches it and re-runs that seed (see :data:`_READ_ERRORS`).
-    """
+    """Layout adapter telling the scanner how to read one pipeline's dirs."""
 
     iter_seed_dirs: Callable[[Path, str], Iterable[Path]]
     is_finished: Callable[[Path], bool]
@@ -76,14 +38,7 @@ class SeedDirProbe:
 
 
 def default_seed_probe(name: str) -> SeedDirProbe:
-    """Probe for the standard layout written by ``VLMBoundaryTester``.
-
-    Seed dirs are ``<save_dir>/<name>_seed_<idx>_<ts>/`` with completion
-    marker ``stats.json`` (carrying the ``seed_metadata`` block). This is the
-    layout the evolutionary runner produces directly; the boundary-pair runner
-    nests it under a per-seed wrapper and supplies its own probe instead.
-    """
-    # idx is parsed from the dir name; the trailing group is the launch ts.
+    """Probe for the standard layout written by ``VLMBoundaryTester``."""
     pattern = re.compile(rf"^{re.escape(name)}_seed_(\d+)_\d+$")
 
     def read_seed_idx(seed_dir: Path) -> int:
@@ -131,8 +86,6 @@ def _scan(probe: SeedDirProbe, save_dir: Path, name: str) -> ScanResult:
         if metadata is None:
             result.unreadable.append((seed_dir, "missing seed_metadata"))
             continue
-        # Multiple finished dirs for one idx (e.g. a re-resume): keep the
-        # first; they should be equivalent under the drift check below.
         if idx in result.finished:
             result.duplicate_idxs.append(idx)
             continue
@@ -228,19 +181,7 @@ def compute_resume_filter(
     clean_partials: bool = False,
     sanity_fields: tuple[str, ...] = DEFAULT_SANITY_FIELDS,
 ) -> tuple[int, ...]:
-    """Return the unfinished seed indices to run, narrowing any existing filter.
-
-    Scans ``save_dir`` via *probe*, logs (and with *clean_partials* removes)
-    partial dirs, sanity-checks each finished seed against the regenerated
-    *seeds* pool (drift raises :class:`RuntimeError`), and returns
-    ``range(len(seeds)) − finished`` intersected with
-    *existing_filter_indices* (an empty tuple means no pre-existing filter).
-
-    A returned empty tuple means every requested seed is already complete.
-    Callers MUST treat that as "nothing to run": handing it to
-    :func:`apply_seed_filter` would be read as "keep all" and re-run the
-    finished seeds.
-    """
+    """Return the unfinished seed indices to run, narrowing any existing filter."""
     scan = _scan(probe, Path(save_dir), name)
     _log_scan(scan, clean_partials=clean_partials)
     _check_drift(scan.finished, seeds, sanity_fields)

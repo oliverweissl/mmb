@@ -1,15 +1,4 @@
-"""Continuous image backend on the VQGAN f8-16384 latent (2026-11-28).
-
-prepare(image): z0 = the QUANTISED latent of the seed (ch x h x w = 4 x 32 x 32); its decode is the
-codec reconstruction (baseline_image). Edit, decoded WITHOUT re-quantisation:
-
-    z = z0 + w_img * m_max * ||z0|| * (B c) / sqrt(d),    c in [-1, 1]^d,
-
-B = d orthonormal latent directions (latent_bases: dct | dctmid | bump). Since ||B c|| = ||c||,
-||z - z0|| / ||z0|| = w_img * m_max * RMS(c): with w_img = 1 and RMS(c) = 1 the relative latent
-magnitude is m_max (default 0.2, the edge of the valid range in the pilot, docs/figs/image_pilot).
-c = 0 is the unedited seed. scale(c, lam) = lam * c. The optimizer never sees w_img.
-"""
+"""Continuous image backend on the VQGAN f8-16384 latent (2026-11-28)."""
 from __future__ import annotations
 
 import logging
@@ -31,13 +20,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class LatentImageConfig:
-    """Continuous latent image block (image.backend = vqgan_latent).
-
-    :param basis: dct (default) | dctmid | bump.
-    :param d: number of latent directions = image genes (multiple of 4; 0 = no image block, modality text_only).
-    :param m_max: relative latent magnitude at w_img = 1, RMS(c) = 1.
-    :param w_img: image weight (calibration knob; 1.0 = uncalibrated).
-    """
+    """Continuous latent image block (image.backend = vqgan_latent)."""
 
     basis: str = "dct"
     d: int = 16
@@ -104,8 +87,6 @@ class LatentImageManipulator:
     def __init__(self, model: torch.nn.Module, config: LatentImageConfig | None = None,
                  device: str | torch.device = "cpu", resolution: int = 256,
                  decode_batch_size: int = 1, preset: str = "f8-16384") -> None:
-        # float(): a SUT loading in another thread can switch torch's default dtype while the VQGAN is
-        # built, leaving some parameters in bf16 (see vqgan.py encode); the latent path runs in fp32.
         self._model = model.eval().float().to(torch.device(device))
         self._device = torch.device(device)
         self._cfg = config or LatentImageConfig()
@@ -124,7 +105,6 @@ class LatentImageManipulator:
         return cls(model, cfg.latent, device=device, resolution=cfg.resolution,
                    decode_batch_size=cfg.decode_batch_size, preset=cfg.preset)
 
-    # ------------------------------------------------------------------ properties
     @property
     def config(self) -> LatentImageConfig:
         return self._cfg
@@ -138,7 +118,6 @@ class LatentImageManipulator:
         """Image block of scale(g, lam): c -> lam * c."""
         return np.asarray(c, dtype=np.float64) * float(lam)
 
-    # ------------------------------------------------------------------ codec
     def preprocess(self, image: Image.Image) -> Image.Image:
         img = image.convert("RGB")
         img = TF.resize(img, self._resolution, interpolation=TF.InterpolationMode.LANCZOS, antialias=True)
@@ -167,7 +146,6 @@ class LatentImageManipulator:
             self._basis_cache[key] = torch.from_numpy(B).to(self._device)
         return self._basis_cache[key]
 
-    # ------------------------------------------------------------------ ImageBackend
     def prepare(self, image: Image.Image, target_class: str | None = None,
                 origin_class: str | None = None) -> LatentManipulationContext:
         z0 = self._encode_q(image)
@@ -186,9 +164,6 @@ class LatentImageManipulator:
         if ctx.genotype_dim == 0:
             return ctx.z0[None].repeat(len(C), 1, 1, 1)
         coef = self.w_img * self.m_max * ctx.z0_norm / np.sqrt(ctx.genotype_dim)
-        # Row by row (fix 2026-11-28): a batched einsum / matmul on the GPU can differ from the single-row result
-        # in the last bit, which flips grey levels after decoding; every latent must be bit-identical however
-        # the population is batched (canonical scoring, docs/DETERMINISM_2026-11-28.md).
         B = ctx.basis.reshape(ctx.genotype_dim, -1)
         delta = torch.stack([(C[i:i + 1] @ B)[0] for i in range(len(C))]).reshape(len(C), *ctx.z0.shape)
         return ctx.z0[None] + coef * delta

@@ -1,18 +1,4 @@
-"""Shared component-init + seed-gen + backend-precompute helpers.
-
-The runner (``run_boundary_test.py``) needs to:
-
-1. Load text manipulator, image manipulator (vqgan_latent), and SUT in parallel.
-2. Generate the seed pool (``gap_filter``, ``roster`` + combinatorial
-   abstraction expansion, ``refcocoplus``, ``slot_items``).
-
-(The backend precompute step for the cone filter and StyleGAN-XL was removed with
-those backends, 2026-11-28.)
-
-All helpers take the canonical :class:`~mmb.config.ExperimentConfig`.
-Pipelines that use their own config dataclass (PDQ, boundary-pair)
-project to ``ExperimentConfig`` before calling.
-"""
+"""Shared component-init + seed-gen + backend-precompute helpers."""
 
 from __future__ import annotations
 
@@ -26,19 +12,9 @@ from .slot_items_seed_generator import slot_items_seeds
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Shared component bundle
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class SharedComponents:
-    """All process-wide singletons needed by the per-seed loop.
-
-    Threads share these objects by reference; per-worker wrappers
-    (VLMSUT thread wrapper, VLMManipulator, …) hold thin per-seed
-    state on top.
-    """
+    """All process-wide singletons needed by the per-seed loop."""
 
     sut: "VLMSUT"  # noqa: F821 — forward, resolved at runtime
     image_manip: "ImageBackend"  # noqa: F821
@@ -46,34 +22,11 @@ class SharedComponents:
     data_source: "ImageNetCache"  # noqa: F821
 
 
-# ---------------------------------------------------------------------------
-# Component init
-# ---------------------------------------------------------------------------
-
-
 def init_shared_components(
     exp_cfg: "ExperimentConfig",  # noqa: F821
     data_source: "ImageNetCache",  # noqa: F821
 ) -> SharedComponents:
-    """Parallel load text manipulator, image manipulator, and SUT.
-
-    Three load futures run on a ``ThreadPoolExecutor`` so the heavy
-    HuggingFace weight loads overlap.  The SUT future is resolved
-    before the image manipulator if the image backend is StyleGAN-XL
-    (StyleGAN's origin-precheck needs the SUT).
-
-    Categories are expected to be already resolved on *exp_cfg* — the
-    caller is responsible for invoking
-    :func:`mmb.config.resolve_categories` against the data source's
-    label set before this point.
-
-    :param exp_cfg: Canonical experiment config with resolved categories.
-    :param data_source: Open :class:`ImageNetCache`.
-    :returns: :class:`SharedComponents` with all three model bundles loaded.
-    """
-    # Local imports to avoid circular deps at module-import time:
-    # mmb.manipulator.* and mmb.sut import from mmb.common in some
-    # paths; deferring these breaks the cycle.
+    """Parallel load text manipulator, image manipulator, and SUT."""
     from mmb.manipulator.image_backend import ImageBackend
     from mmb.manipulator.image_factory import build_image_backend
     from mmb.manipulator.text.composite import CompositeTextManipulator
@@ -91,8 +44,6 @@ def init_shared_components(
         device=exp_cfg.device,
     )
 
-    # The VQGAN loads in parallel with the SUT (load_vqgan builds it in fp32 before loading the
-    # weights, so a concurrent change of torch's default dtype cannot round them).
     logger.info(
         "Image manipulator starting (%s)...  preset=%s basis=%s d=%d m_max=%g",
         exp_cfg.image.backend, exp_cfg.image.preset, exp_cfg.image.latent.basis,
@@ -127,31 +78,11 @@ def init_shared_components(
     )
 
 
-# ---------------------------------------------------------------------------
-# Seed generation
-# ---------------------------------------------------------------------------
-
-
 def prepare_pipeline_seeds(
     components: SharedComponents,
     exp_cfg: "ExperimentConfig",  # noqa: F821
 ) -> Sequence:
-    """Generate seeds per the config's seed mode.
-
-    * ``gap_filter`` — :func:`mmb.common.generate_seeds`: scans
-      ImageNet validation, returns seeds whose VLM logprob-gap meets
-      the threshold.
-    * ``roster`` — :func:`mmb.common.roster_seeds` collects anchors
-      per explicit class, then :func:`mmb.common.combinatorial_pairs`
-      expands across abstraction-level cells.
-    * ``refcocoplus`` — two-referent grounding items (box-string candidates).
-    * ``slot_items`` — :func:`mmb.common.slot_items_seeds`: explicit
-      ``(image, carrier, fillers)`` items, one seed each.
-
-    :param components: Shared components (uses ``sut`` + ``data_source``).
-    :param exp_cfg: Canonical experiment config.
-    :returns: List of :class:`SeedTriple` objects (possibly empty).
-    """
+    """Generate seeds per the config's seed mode."""
     return _generate_seeds_for_mode(components, exp_cfg)
 
 

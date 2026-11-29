@@ -1,25 +1,4 @@
-"""Embedding-ranked word substitution (T-A, 2026-11-28): the text analogue of the image channel's codebook ladder.
-
-The image channel replaces a region's VQGAN codes by the r-th nearest live codeword; strength = rank r. Here a word is
-replaced by the r-th nearest *meaning-preserving* substitute, where "nearest" is measured on the whole question:
-
-1. **Candidates** -- contextual masked-LM proposals for the masked word (ModernBERT, as the synonym operator), with
-   the synonym operator's filters: alphabetic, same fine-grained PoS tag in context, different lemma, no negation
-   prefix. Sites: every alphabetic, non-protected word (`all_words`, default), or content words only.
-2. **Meaning and grammar filters** -- the substituted question must be a mutual entailment of the original (NLI
-   cross-encoder, entailment probability >= `nli_min` (0.8) in both directions; "main" -> "primary" passes, "main"
-   -> "only" and "in" -> "like" fail) and grammatical (CoLA acceptability >= max(min(`cola_min`, a0), `cola_rel` x a0), a0 = the original's;
-   i.e. at most 10% less acceptable; "in" -> "at" in "Is there a broccoli at the image?" fails). Substitutes must be dictionary words (wamerican; drops subword
-   fragments such as "th") with the same coarse PoS in context ("in" -> "if" changes ADP to SCONJ); articles must agree
-   with the next word (no "an broccoli"); auxiliaries are never edited.
-3. **Ranking** -- by the sentence-encoder distance d = 1 - cos(enc(original), enc(substituted)) (all-MiniLM-L6-v2,
-   the encoder the validity proxies use), nearest first (ties: MLM rank).
-4. **Ladder** -- gene k >= 1 picks the `ladder[k-1]`-th nearest substitute (1-based), e.g. ladder [1, 2, 4, 8];
-   gene 0 keeps the word. A site keeps as many levels as it has substitutes for.
-
-No typos, homoglyphs or zero-width characters: every edited question consists of real words. The text strength of a
-crossing is the same sentence distance d of the full edited question (validity column txt_minilm_cos).
-"""
+"""Embedding-ranked word substitution (T-A, 2026-11-28)"""
 
 from __future__ import annotations
 
@@ -34,8 +13,6 @@ from .synonym import _LOAD_LOCK, SynonymContext, SynonymOperator
 
 logger = logging.getLogger(__name__)
 
-# sites with all_words: every open/closed class except auxiliaries (they carry the question form: "Is" -> "Does"
-# turns "Is there a ..." ungrammatical) and proper nouns
 ALL_UPOS = frozenset({"ADJ", "ADP", "ADV", "CCONJ", "DET", "INTJ", "NOUN", "NUM", "PART", "PRON", "SCONJ", "VERB"})
 WORDLIST = "/usr/share/dict/american-english"   # Debian/Ubuntu package wamerican: substitutes must be dictionary words
 ENCODER = "sentence-transformers/all-MiniLM-L6-v2"
@@ -81,7 +58,6 @@ class SemanticSubstitutionOperator(SynonymOperator):
     def ladder(self) -> tuple[int, ...]:
         return self._ladder
 
-    # -- models -----------------------------------------------------------------------------------------------
     def _ensure_semantic_loaded(self) -> None:
         if self._nli is not None:
             return
@@ -142,9 +118,7 @@ class SemanticSubstitutionOperator(SynonymOperator):
             return np.empty(0)
         return np.minimum(self._entail([original] * len(texts), texts), self._entail(texts, [original] * len(texts)))
 
-    # -- operator -----------------------------------------------------------------------------------------------
     def prepare(self, tokens: TokenSequence, exclude_words: frozenset[str] | None = None) -> SemanticContext:
-        # candidate pool: the synonym operator's filtered MLM proposals, unlimited depth (topk_pre_filter)
         k_keep = self._k_max
         self._k_max = self._topk_pre
         try:
@@ -199,7 +173,6 @@ def _wordlist() -> frozenset[str] | None:
             logger.warning("%s missing: dictionary filter off", WORDLIST)
             _WORDS = frozenset()
         else:
-            # lowercase entries only: capitalised ones are names and symbols ("Th" would admit the fragment "th")
             _WORDS = frozenset(w.strip() for w in p.read_text(errors="ignore").splitlines()
                                if w.strip().isalpha() and w.strip().islower())
     return _WORDS or None

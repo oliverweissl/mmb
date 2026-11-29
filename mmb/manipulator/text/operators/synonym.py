@@ -1,29 +1,4 @@
-"""MLM-based synonym operator.
-
-Replaces content words with context-aware substitutes proposed by a
-masked-language model (default ``answerdotai/ModernBERT-large``), then
-filters them through three stages.
-
-When *redis_url* is provided, the raw top-k MLM candidates (per masked
-sentence) are cached in Redis under
-``mlmcand:sha256(model_name, masked_text, topk_pre)``. Filtering still
-runs locally because it depends on the full token context.
-
-1. **Top-k pre-filter** — keep top *topk_pre_filter* MLM logits per
-   masked position (default 50).
-2. **Fine-grained PoS filter** — substituted into the sentence, the
-   candidate must have the same Penn-Treebank tag (``token.tag_``) as
-   the original word in its position.
-3. **Lemma + morphology reject** — drop candidates whose lemma matches
-   the original (``running → run`` is the same lemma) and drop any
-   candidate matching the negation-prefix regex
-   ``^(non|un|in|im|de|dis|anti|counter)[-_]+`` to prevent the
-   artefact-class hits that subword/static embedding pools produce
-   ("non-main", "non-subject", "anti-pattern").
-
-The model is loaded lazily on the first :meth:`prepare` call so a
-``severity = 0`` profile pays no cost.
-"""
+"""MLM-based synonym operator."""
 
 from __future__ import annotations
 
@@ -43,19 +18,9 @@ from .base import OperatorContext, severity_to_k_max
 
 logger = logging.getLogger(__name__)
 
-# Serialises the lazy MLM/spaCy load across worker threads. The composite
-# text manipulator (and hence this operator) is shared by every worker, so
-# concurrent first-time prepare() calls would otherwise enter
-# ``from_pretrained(...).to(...)`` simultaneously — HF model construction is
-# not thread-safe and the loser reads half-materialised meta tensors
-# ("Cannot copy out of meta tensor; no data!"). Module-level so it also
-# guards distinct instances built per worker.
 _LOAD_LOCK = threading.Lock()
 
 
-# Morphological negation prefixes that indicate an antonym, not a synonym.
-# Separator (hyphen / underscore) is required so we don't reject real words
-# like "image" (im-) or "incident" (in-) that share the prefix letters.
 NEGATION_PREFIX_RE = re.compile(
     r"^(non|un|in|im|de|dis|anti|counter)[-_]+",
     re.IGNORECASE,
@@ -71,13 +36,7 @@ class SynonymContext(OperatorContext):
 
 
 class SynonymOperator:
-    """MLM-based synonym substitution with PoS + lemma + negation filters.
-
-    Genome encoding:
-
-    * ``gene = 0``   → keep original word
-    * ``gene = k ≥ 1`` → use ``candidates[i][k - 1]``
-    """
+    """MLM-based synonym substitution with PoS + lemma + negation filters."""
 
     name = "synonym"
 
@@ -103,7 +62,6 @@ class SynonymOperator:
         self._negation_re = negation_prefix_re
         self._redis_url = redis_url
 
-        # Lazy resources — populated on first prepare()
         self._model: Any = None
         self._tokenizer: Any = None
         self._nlp: Any = None
@@ -124,15 +82,10 @@ class SynonymOperator:
     def topk_pre_filter(self) -> int:
         return self._topk_pre
 
-    # ------------------------------------------------------------------
-    # Lazy resource loading
-    # ------------------------------------------------------------------
 
     def _ensure_loaded(self) -> None:
         if self._model is not None:
             return
-        # Double-checked locking: only one thread builds the MLM/spaCy
-        # resources; the rest block here and return on the inner check.
         with _LOAD_LOCK:
             if self._model is not None:
                 return
@@ -147,7 +100,6 @@ class SynonymOperator:
                 .to(self._device)
                 .eval()
             )
-            # Lemmatiser must be enabled for the lemma-reject filter
             self._nlp = spacy.load(
                 self._spacy_model_name, disable=["ner", "parser"]
             )
@@ -171,8 +123,6 @@ class SynonymOperator:
                         self._redis_url,
                     )
                     self._redis = None
-            # Publish the fully-built model last: other threads gate on
-            # ``self._model is not None`` and must never see a partial object.
             self._model = model
 
     def _set_resources(
@@ -189,9 +139,6 @@ class SynonymOperator:
         if device is not None:
             self._device = device
 
-    # ------------------------------------------------------------------
-    # Two-phase API
-    # ------------------------------------------------------------------
 
     def prepare(
         self,
@@ -225,7 +172,6 @@ class SynonymOperator:
                 original_words=(),
             )
 
-        # Tag the original sentence to read fine-grained PoS + lemma.
         original_text = "".join(t + w for t, w in zip(tokens.tokens, tokens.whitespace))
         orig_doc = self._nlp(original_text)
         if len(orig_doc) == tokens.n_tokens:
@@ -292,9 +238,6 @@ class SynonymOperator:
         words = tuple(ctx.candidates[int(i)][int(genes[i]) - 1] for i in active)
         return current.replace(positions, words)
 
-    # ------------------------------------------------------------------
-    # MLM scoring
-    # ------------------------------------------------------------------
 
     def _mlm_candidates(
         self,
@@ -359,9 +302,6 @@ class SynonymOperator:
     def cache_stats(self) -> dict[str, int]:
         return {"hits": self._cache_hits, "misses": self._cache_misses}
 
-    # ------------------------------------------------------------------
-    # Filtering
-    # ------------------------------------------------------------------
 
     def _filter_candidates(
         self,
@@ -419,9 +359,6 @@ class SynonymOperator:
             return None
         return doc
 
-    # ------------------------------------------------------------------
-    # Fallback for spaCy tokenisation drift on the original sentence
-    # ------------------------------------------------------------------
 
     def _fallback_attribute_lookup(
         self,

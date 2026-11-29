@@ -1,21 +1,4 @@
-"""Multi-modal VLM manipulator wrapping image + composite-text sub-manipulators.
-
-Bridges the two-phase (prepare / apply) lifecycle of the individual
-manipulators with SMOO's ``Manipulator`` interface. The optimizer works
-with a single concatenated genotype ``[image_genes | text_genes]`` and
-this class splits and dispatches.
-
-The image side is duck-typed via :class:`ImageBackend`
-(:class:`mmb.manipulator.image.latent.LatentImageManipulator` since 2026-11-28).
-
-Real-coded genotype contract (2026-11-28), used by the search
-(:meth:`mmb.optimizer.genotype.GenotypeSpace.from_manipulator`): ``xl``,
-``xu``, ``image_slice``, ``text_slice``, ``scale(g, lam)``, ``w_img``,
-``w_txt`` (settable, forwarded to the sub-manipulators), ``magnitude_mask``,
-``upper_open``. Genotypes stay float64 end to end when a sub-manipulator is
-continuous (latent image backend, question_pool text); legacy integer
-sub-manipulators still receive int64 genes.
-"""
+"""Multi-modal VLM manipulator wrapping image + composite-text sub-manipulators."""
 
 from __future__ import annotations
 
@@ -34,21 +17,7 @@ if TYPE_CHECKING:
 
 
 class VLMManipulator(Manipulator):
-    """Multi-modal manipulator wrapping image + composite-text sub-manipulators.
-
-    Lifecycle::
-
-        manipulator = VLMManipulator(image_manip, text_manip)
-        manipulator.prepare(seed_image, seed_text)
-
-        # In optimizer loop:
-        images, texts = manipulator.manipulate(candidates=None, weights=genotypes)
-
-    The ``image_manipulator`` argument is typed as
-    :class:`ImageBackend` (a :class:`typing.Protocol`); either the VQGAN
-    :class:`ImageManipulator` or the StyleGAN
-    :class:`StyleGANImageManipulator` may be passed.
-    """
+    """Multi-modal manipulator wrapping image + composite-text sub-manipulators."""
 
     def __init__(
         self,
@@ -60,7 +29,6 @@ class VLMManipulator(Manipulator):
         self._image_ctx: ImageManipulationContextLike | None = None
         self._text_ctx: CompositeManipulationContext | None = None
 
-    # -- lifecycle -----------------------------------------------------------
 
     def prepare(
         self,
@@ -70,25 +38,12 @@ class VLMManipulator(Manipulator):
         target_class: str | None = None,
         origin_class: str | None = None,
     ) -> None:
-        """Prepare both manipulators for a seed (image, text) pair.
-
-        Call once per seed.
-
-        :param image: Seed PIL image.
-        :param text: Seed prompt text.
-        :param exclude_words: Words to protect from text mutation
-            (case-insensitive). Typically the category labels so the
-            optimizer cannot trivially remove the correct answer.
-        :param target_class: Seed's target class; recorded in the image
-            context's metadata (the latent backend does not use it).
-        :param origin_class: Seed's "from" class; ignored by the latent backend.
-        """
+        """Prepare both manipulators for a seed (image, text) pair."""
         self._image_ctx = self._image.prepare(
             image, target_class=target_class, origin_class=origin_class,
         )
         self._text_ctx = self._text.prepare(text, exclude_words=exclude_words)
 
-    # -- properties ----------------------------------------------------------
 
     @property
     def is_prepared(self) -> bool:
@@ -113,7 +68,6 @@ class VLMManipulator(Manipulator):
             self._text_ctx.gene_bounds,
         ])
 
-    # -- real-coded genotype contract ----------------------------------------
 
     @property
     def image_continuous(self) -> bool:
@@ -152,8 +106,7 @@ class VLMManipulator(Manipulator):
         return np.concatenate([img, txt])
 
     def _text_masks(self) -> tuple[NDArray[np.bool_], NDArray[np.bool_]]:
-        """(magnitude, upper_open) over the text block: per continuous operator block the first gene is the
-        magnitude (t), the others are choices (u, upper-open); integer genes are magnitudes (rank = strength)."""
+        """(magnitude, upper_open) over the text block"""
         ctx = self._text_ctx
         mag = getattr(ctx, "magnitude_mask", None)
         opn = getattr(ctx, "upper_open", None)
@@ -184,8 +137,7 @@ class VLMManipulator(Manipulator):
         return np.concatenate([np.zeros(self.image_dim, bool), self._text_masks()[1]])
 
     def scale(self, g: NDArray, lam: float) -> NDArray[np.float64]:
-        """scale(g, lam): image block via the backend (c -> lam c), text block via the composite
-        (t -> lam t, u unchanged). Accepts one genotype or a batch."""
+        """scale(g, lam)"""
         G = np.asarray(g, dtype=np.float64)
         one = G.ndim == 1
         G = np.atleast_2d(G).copy()
@@ -220,10 +172,7 @@ class VLMManipulator(Manipulator):
 
     @property
     def image_manipulator(self) -> ImageBackend:
-        """Underlying image sub-manipulator. Exposed for samplers that
-        need access to backend-specific structures (e.g. VQGAN codebook
-        for embedding-FPS init). Callers must isinstance-check before
-        using backend-specific surfaces."""
+        """Underlying image sub-manipulator."""
         return self._image
 
     @property
@@ -231,13 +180,7 @@ class VLMManipulator(Manipulator):
         return self._image_ctx
 
     def baseline_image(self) -> Image.Image:
-        """Return the image at the all-zeros genotype.
-
-        Delegates to the underlying image backend's
-        :meth:`ImageBackend.baseline_image`. StyleGAN returns the
-        precheck-cached origin image (no synthesis); VQGAN runs a
-        single decode (no batched manipulate needed).
-        """
+        """Return the image at the all-zeros genotype."""
         if self._image_ctx is None:
             raise RuntimeError("Call prepare() before baseline_image().")
         return self._image.baseline_image(self._image_ctx)
@@ -246,33 +189,21 @@ class VLMManipulator(Manipulator):
     def text_context(self) -> CompositeManipulationContext:
         return self._text_ctx
 
-    # -- SMOO Manipulator interface ------------------------------------------
 
     def manipulate(self, candidates=None, *, weights, **kwargs):
-        """Apply genotypes to produce mutated (images, texts) pairs.
-
-        :param candidates: Unused (contexts stored from ``prepare()``).
-        :param weights: ``NDArray`` of shape ``(pop_size, genotype_dim)``
-            with integer genotypes. The first ``image_dim`` genes drive
-            the image; the remaining ``text_dim`` drive the text.
-        :returns: ``(images, texts)`` lists.
-        """
+        """Apply genotypes to produce mutated (images, texts) pairs."""
         if not self.is_prepared:
             raise RuntimeError("Call prepare() before manipulate().")
 
-        # Real-coded blocks keep float64 genes; legacy integer blocks get int64.
         weights = np.atleast_2d(np.asarray(weights))
         img_genes = weights[:, : self.image_dim]
         txt_genes = weights[:, self.image_dim:]
         img_genes = (img_genes.astype(np.float64) if self.image_continuous
                      else img_genes.astype(np.int64))
-        # the composite casts the blocks of its integer operators itself
         txt_genes = (txt_genes.astype(np.float64) if self.text_continuous and self.text_dim
                      else txt_genes.astype(np.int64))
 
-        # One VQGAN forward for the whole population (was N batch-1 calls).
         images = self._image.apply_batch(self._image_ctx, img_genes)
-        # Text apply is a candidate-table lookup — keep sequential.
         texts = [
             self._text.apply(self._text_ctx, txt_genes[i])
             for i in range(len(weights))
@@ -285,7 +216,6 @@ class VLMManipulator(Manipulator):
             "Use manipulate() instead."
         )
 
-    # -- genotype helpers ----------------------------------------------------
 
     def zero_genotype(self) -> NDArray:
         cont = self.image_continuous or (self.text_dim and self.text_continuous)

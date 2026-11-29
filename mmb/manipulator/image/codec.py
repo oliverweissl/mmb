@@ -1,13 +1,4 @@
-"""VQGAN codec: encode images to discrete code grids, decode back.
-
-Model-agnostic — works with any ``nn.Module`` that exposes the
-taming-transformers VQModel interface:
-
-    encode(x)  → (z_q, loss, (_, _, indices))
-    decode(z_q) → x_reconstructed
-    quantize.embedding.weight       → codebook tensor
-    quantize.get_codebook_entry(indices, shape) → z_q
-"""
+"""VQGAN codec"""
 
 from __future__ import annotations
 
@@ -24,15 +15,7 @@ from .types import CodeGrid
 
 
 class VQGANCodec:
-    """Encode/decode images through a pretrained VQGAN.
-
-    Handles all tensor bookkeeping: PIL ↔ tensor conversion,
-    VQGAN normalization ([-1, 1]), resize/crop, device placement,
-    and gradient suppression.
-
-    The codec is stateless after construction — safe for concurrent
-    reads from multiple threads (GIL-protected tensor ops).
-    """
+    """Encode/decode images through a pretrained VQGAN."""
 
     __slots__ = (
         "_model",
@@ -54,14 +37,12 @@ class VQGANCodec:
         self._resolution = resolution
         self._model = model.eval().to(self._device)
 
-        # Extract codebook once — immutable after init
         weight = model.quantize.embedding.weight
         self._codebook: NDArray[np.float32] = (
             weight.detach().cpu().numpy().copy()
         )
         self._n_codes, self._embed_dim = self._codebook.shape
 
-        # Derive grid dimensions from a probe encode
         self._grid_size = self._probe_grid_size()
 
     def _probe_grid_size(self) -> tuple[int, int]:
@@ -79,7 +60,6 @@ class VQGANCodec:
             )
         return (side, side)
 
-    # -- properties ----------------------------------------------------------
 
     @property
     def codebook(self) -> NDArray[np.float32]:
@@ -106,14 +86,9 @@ class VQGANCodec:
         """Pixel resolution the codec operates at (square)."""
         return self._resolution
 
-    # -- preprocessing -------------------------------------------------------
 
     def preprocess(self, image: Image.Image) -> Image.Image:
-        """Resize and center-crop to the codec's resolution.
-
-        Returns a PIL image at exactly (resolution × resolution),
-        matching what the encoder sees. Useful for visual comparisons.
-        """
+        """Resize and center-crop to the codec's resolution."""
         img = image.convert("RGB")
         img = TF.resize(
             img,
@@ -136,7 +111,6 @@ class VQGANCodec:
         t = (t + 1.0) / 2.0  # → [0, 1]
         return TF.to_pil_image(t.cpu())
 
-    # -- encode / decode -----------------------------------------------------
 
     def encode(self, image: Image.Image) -> CodeGrid:
         """Encode a PIL image to a discrete code grid."""
@@ -154,17 +128,7 @@ class VQGANCodec:
     def decode_batch(
         self, grids: list[CodeGrid], chunk_size: int = 32,
     ) -> list[Image.Image]:
-        """Decode N code grids in batched VQGAN forwards.
-
-        Stacks the indices into a batched tensor and calls ``model.decode``
-        once per chunk of ``chunk_size``. Chunking caps peak VRAM/MPS
-        memory in ``_finalize_seed_output`` paths where the Pareto front
-        can grow to 200+ candidates (cone-filtered VQGAN); a single
-        all-at-once decode at that size has been observed to OOM on MPS
-        (28 GiB allocated, 8 GiB additional requested). ``chunk_size=32``
-        leaves typical pop_size ≤ 30 paths unchunked (zero overhead) and
-        chunks only the rare large-batch finalize paths.
-        """
+        """Decode N code grids in batched VQGAN forwards."""
         if not grids:
             return []
         h, w = self._grid_size

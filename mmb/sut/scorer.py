@@ -1,8 +1,4 @@
-"""VLM scorers: teacher-forced log-prob scoring over a closed label set.
-
-The image+prompt prefix runs once; each candidate label is force-decoded on
-a copy of its KV cache and scored by its length-normalised log-probability.
-"""
+"""VLM scorers"""
 
 from __future__ import annotations
 
@@ -17,8 +13,7 @@ from transformers import AutoModelForImageTextToText, AutoProcessor
 
 
 class VLMScorer:
-    """Base scorer: the processor's chat template takes an image placeholder
-    and the PIL image via images= (InternVL3.5-HF, Ministral, SmolVLM)."""
+    """Base scorer"""
 
     default_dtype = torch.bfloat16
 
@@ -33,8 +28,6 @@ class VLMScorer:
 
     def _create_model(self, model_id: str):
         if "ministral" in model_id.lower():
-            # Released as FP8 with dynamic activation quantisation, which makes a
-            # row's score depend on the other rows of a batch. Dequantise to bf16.
             from transformers import FineGrainedFP8Config
             return AutoModelForImageTextToText.from_pretrained(
                 model_id, dtype=torch.bfloat16, device_map=str(self._device),
@@ -94,14 +87,11 @@ class VLMScorer:
             if n_tokens == 0:
                 scored.append((lbl, float("-inf"), float("-inf"), 0))
                 continue
-            # FP32 upcast: FP16 log_softmax bottoms out at ~1e-4.
             total_lp = F.log_softmax(last_logits.float(), dim=-1)[label_ids[0]].item()
             if n_tokens > 1:
                 with torch.no_grad():
                     cont_out = self._model(
                         input_ids=label_ids[:-1].unsqueeze(0),
-                        # deep copy: Cache objects are updated in place, and
-                        # the next candidate must see the bare prefix again.
                         past_key_values=copy.deepcopy(prefix_kvs),
                     )
                 for i in range(n_tokens - 1):

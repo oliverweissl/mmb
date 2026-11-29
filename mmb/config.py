@@ -1,8 +1,4 @@
-"""Experiment configuration (frozen dataclasses, loaded from YAML by dacite).
-
-Any key omitted in the YAML falls back to the default below. ``ImageConfig`` and ``TextConfig`` live in their
-component modules and are re-exported here.
-"""
+"""Experiment configuration (frozen dataclasses, loaded from YAML by dacite)."""
 
 from __future__ import annotations
 
@@ -31,16 +27,12 @@ class SUTConfig:
     model_id: str = "Qwen/Qwen3.5-9B"
     backend: str = "torch"
     max_pixels: int | None = None
-    # Canonical scoring (docs/DETERMINISM_2026-11-28.md): one single-path SUT call per input.
     batched_scoring: bool = False
 
 
 @dataclass(frozen=True)
 class AbstractionConfig:
-    """Taxonomy levels for the combinatorial cell expansion (used by scripts/build_cells.py).
-
-    Levels: -1 concrete label, 0 fine, 1 mid, 2 super (see :mod:`mmb.data.taxonomy`).
-    """
+    """Taxonomy levels for the combinatorial cell expansion (used by scripts/build_cells.py)."""
 
     levels_anchor: tuple[int, ...] = (0, 1, 2)
     levels_target: tuple[int, ...] = (0, 1, 2)
@@ -55,17 +47,12 @@ class AbstractionConfig:
             raise ValueError(f"directions must be 'both' | 'forward' | 'reverse'; got {self.directions!r}")
 
 
-# Placeholder a slot-item template must contain (literal replace, never str.format).
 SLOT_PLACEHOLDER: str = "{slot}"
 
 
 @dataclass(frozen=True)
 class SlotItem:
-    """One seed: image, carrier template with ``{slot}``, candidate fillers and the search pair.
-
-    Every filler instantiates the template into a full candidate sentence; those sentences are the
-    scored contrast set. *pair* names the two fillers of the search contrast.
-    """
+    """One seed"""
 
     image: Path
     template: str
@@ -174,10 +161,7 @@ class MMBAConfig:
 
 @dataclass(frozen=True)
 class OptimizerConfig:
-    """algorithm: mmba | mmba_unguided | deepjanus | agemoea2 (MIMICRY-style arm a5).
-
-    boundary_objective: logprob_gap | softmax_balance; proximity_only drops the magnitude objectives.
-    """
+    """algorithm"""
 
     algorithm: str = "agemoea2"
     boundary_objective: str = "logprob_gap"
@@ -190,11 +174,7 @@ class OptimizerConfig:
 
 @dataclass(frozen=True)
 class SeedTriple:
-    """One seed: image, the two labels of the search pair, and per-seed metadata.
-
-    The tester reads ``metadata["prompt_template"]`` (per-item question) and ``metadata["candidates"]``
-    (scored candidate sentences; class_a / class_b are two of them).
-    """
+    """One seed"""
 
     image: Image.Image
     class_a: str
@@ -204,10 +184,7 @@ class SeedTriple:
 
 @dataclass(frozen=True)
 class ExperimentConfig:
-    """Complete experiment definition.
-
-    modality: joint | image_only (text block off) | text_only (image block off).
-    """
+    """Complete experiment definition."""
 
     device: str = "mps"
     categories: tuple[str, ...] = ()
@@ -219,14 +196,12 @@ class ExperimentConfig:
     save_dir: Path = field(default_factory=lambda: Path("runs"))
     name: str = "vlm_boundary"
     modality: str = "joint"
-    # ImageNet cache dirs: first is writable, the rest read-only fallbacks.
     cache_dirs: tuple[Path, ...] = ()
     sut: SUTConfig = field(default_factory=SUTConfig)
     image: ImageConfig = field(default_factory=ImageConfig)
     text: TextConfig = field(default_factory=TextConfig)
     seeds: SeedConfig = field(default_factory=SeedConfig)
     optimizer: OptimizerConfig = field(default_factory=OptimizerConfig)
-    # Free-form analysis tags copied into stats.json["run_meta"]; no effect on the search.
     tags: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

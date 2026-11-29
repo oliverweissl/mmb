@@ -1,27 +1,4 @@
-"""Continuous text block (2026-11-28): ONE text manipulator for the whole question.
-
-Per seed question, a precomputed pool of WHOLE edited questions (scripts/build_question_pool.py ->
-configs/text/question_pool.json, hand-reviewable):
-
-* semantic word substitutions of the original (SemanticSubstitutionOperator candidates) combined over 1..3 sites,
-* the reviewed paraphrase bank (configs/text/paraphrase_bank.json),
-* extra paraphrases from the T5 paraphraser (humarin/chatgpt_paraphraser_on_T5_base),
-
-each validated AS A WHOLE question (NLI mutual entailment >= 0.8, CoLA rule, protected words kept, dictionary words,
-meaning rules of the T-B review), de-duplicated and ordered by MiniLM sentence distance d to the original.
-
-Genes (float): t in [0, 1] = magnitude, u in [0, 1) = choice within a distance band. The manipulator applies the
-text weight w_txt (the optimizer never sees it):
-
-    target = w_txt * t * d_max                       (d_max: global constant, pool meta / config)
-    bands  = [k h, (k+1) h), h = d_max / n_bands     (fixed, global)
-    band   = the non-empty band nearest the target   (the original question sits at d = 0, band 0; ties -> lower)
-    entry  = band members (sorted by d) [floor(u * n_band)]
-    t = 0  -> the original question.
-
-For a fixed u the selected distance is non-decreasing in t (bands are ordered and disjoint); the rendered text is
-piecewise constant in t. scale(genes, lam) multiplies t by lam and keeps u.
-"""
+"""Continuous text block (2026-11-28)"""
 from __future__ import annotations
 
 import json
@@ -59,11 +36,7 @@ def load_pool(path: str) -> dict:
 
 
 def select_index(distances, t: float, u: float, *, w_txt: float, d_max: float, n_bands: int = DEFAULT_N_BANDS) -> int:
-    """Pure mapping (t, u) -> index into `distances` (sorted ascending, distances[0] = 0 = the original).
-
-    Index 0 for t <= 0. Otherwise the target w_txt * t * d_max picks the nearest non-empty distance band of width
-    d_max / n_bands (ties: the lower band), and u in [0, 1) picks a member of that band (members in distance order).
-    """
+    """Pure mapping (t, u) -> index into `distances` (sorted ascending, distances[0] = 0 = the original)."""
     d = np.asarray(distances, dtype=np.float64)
     if d.size == 0:
         raise ValueError("empty pool (needs at least the original)")
@@ -76,7 +49,6 @@ def select_index(distances, t: float, u: float, *, w_txt: float, d_max: float, n
     target = float(w_txt) * t * float(d_max)
     band = np.floor(d / h + 1e-12).astype(np.int64)
     occupied = np.unique(band)                      # ascending
-    # distance from the target to each occupied band interval [k h, (k+1) h)
     lo, hi = occupied * h, (occupied + 1) * h
     gap = np.where(target < lo, lo - target, np.where(target >= hi, target - hi, 0.0))
     k = int(occupied[int(np.argmin(gap))])          # argmin returns the first (lowest) band on ties

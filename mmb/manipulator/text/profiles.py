@@ -1,9 +1,4 @@
-"""Profile library + operator-spec resolution + builder.
-
-The composite manipulator (:mod:`.composite`) consumes resolved
-:class:`OperatorSpec` lists. This module loads them from the YAML
-library, applies overrides, and instantiates the concrete operators.
-"""
+"""Profile library + operator-spec resolution + builder."""
 
 from __future__ import annotations
 
@@ -12,11 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-
-
-# ---------------------------------------------------------------------------
-# Spec types
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -36,23 +26,8 @@ class TextProfile:
     operators: tuple[OperatorSpec, ...]
 
 
-# ---------------------------------------------------------------------------
-# Library loading
-# ---------------------------------------------------------------------------
-
-
 def load_profile_library(path: Path | str) -> dict[str, TextProfile]:
-    """Load a profile-library YAML into ``{name: TextProfile}``.
-
-    File format::
-
-        profiles:
-          casual_typing:
-            operators:
-              - {name: saliency, severity: 0.25}
-              - {name: synonym, severity: 0.10}
-          ...
-    """
+    """Load a profile-library YAML into ``{name"""
     p = Path(path).expanduser()
     if not p.is_file():
         raise FileNotFoundError(f"Profile library not found: {p}")
@@ -79,24 +54,13 @@ def _spec_from_dict(item: dict[str, Any]) -> OperatorSpec:
     )
 
 
-# ---------------------------------------------------------------------------
-# Spec resolution
-# ---------------------------------------------------------------------------
-
-
 def resolve_profile(
     library: dict[str, TextProfile],
     profile_name: str | None,
     operators: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
     overrides: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[OperatorSpec, ...]:
-    """Resolve a config block into the final list of operator specs.
-
-    Priority: explicit *operators* > *profile_name + overrides* > *profile_name*.
-
-    :raises KeyError: if *profile_name* is not in *library*.
-    :raises ValueError: if neither *profile_name* nor *operators* is provided.
-    """
+    """Resolve a config block into the final list of operator specs."""
     if operators:
         return tuple(_spec_from_dict(item) for item in operators)
     if profile_name is None:
@@ -129,24 +93,13 @@ def resolve_profile(
     )
 
 
-# ---------------------------------------------------------------------------
-# Builder (lazy operator imports)
-# ---------------------------------------------------------------------------
-
-
 def build_operators_from_specs(
     specs: tuple[OperatorSpec, ...],
     content_pos: frozenset[str] | None = None,
     device: str | None = None,
     redis_url: str | None = None,
 ) -> list[Any]:
-    """Instantiate the run-time text operators for a spec list (question_pool only; severity 0 skips a spec).
-
-    ``content_pos``, ``device`` and ``redis_url`` are accepted for interface compatibility and unused: the
-    question pool is precomputed (scripts/build_question_pool.py), so the run-time operator loads no model.
-
-    :raises ValueError: on unknown or removed operator names.
-    """
+    """Instantiate the run-time text operators for a spec list (question_pool only; severity 0 skips a spec)."""
     from .operators.question_pool import POOL, QuestionPoolOperator
 
     out: list[Any] = []

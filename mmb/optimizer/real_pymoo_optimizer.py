@@ -1,22 +1,4 @@
-"""Real-coded pymoo optimizer for the continuous genotype (all GA-type arms).
-
-Replaces :class:`~mmb.optimizer.discrete_pymoo_optimizer.DiscretePymooOptimizer`
-for the genotype of docs/METHODOLOGY_REVIEW_2026-11-28.md: float genes in a
-box, two modality blocks. Every method uses the same three shared pieces:
-
-* initial sampler: :class:`~mmb.optimizer.sparse_sampling.MagnitudeStratifiedSampling`;
-* crossover: SBX (eta 15), :func:`~mmb.optimizer.variation.build_crossover`;
-* mutation: block-wise PM (eta 20, coin flip over blocks),
-  :class:`~mmb.optimizer.variation.BlockPolynomialMutation`.
-
-Algorithms: ``agemoea2``, ``nsga2``, ``ga`` (single objective; the
-MIMICRY-style arm is this optimizer with the softmax-balance objective),
-``random`` and ``hillclimb`` (:mod:`mmb.optimizer.algorithms`).
-
-Per seed the tester calls :meth:`set_space` (or the legacy name
-:meth:`update_gene_bounds`) with a :class:`~mmb.optimizer.genotype.GenotypeSpace`
-or with the manipulator itself.
-"""
+"""Real-coded pymoo optimizer for the continuous genotype (all GA-type arms)."""
 from __future__ import annotations
 
 import logging
@@ -49,22 +31,7 @@ def as_space(obj) -> GenotypeSpace:
 
 
 class RealPymooOptimizer(Optimizer):
-    """pymoo GA-type search on the real-coded, two-block genotype.
-
-    :param space: genotype space; may be set later per seed (:meth:`set_space`).
-    :param num_objectives: number of objectives (minimised).
-    :param pop_size: individuals per generation.
-    :param algorithm: pymoo class or name (see :mod:`mmb.optimizer.algorithms`).
-    :param algo_params: extra constructor kwargs; ``sampling``/``crossover``/
-        ``mutation`` override the shared operators (do not, for balanced runs).
-    :param mutation_prob: per-gene probability inside the chosen block
-        (``None``: 1/len(block)).
-    :param mutation_eta: PM distribution index (default 20).
-    :param crossover_prob: SBX per-mating probability (default 0.9).
-    :param crossover_eta: SBX distribution index (default 15).
-    :param seed: seed of the pymoo RNG and of the shared sampler.
-    :param gene_bounds: ignored (legacy placeholder of the integer runner).
-    """
+    """pymoo GA-type search on the real-coded, two-block genotype."""
 
     def __init__(self, space: GenotypeSpace | None = None, num_objectives: int = 1,
                  pop_size: int = 50, algorithm: Type[GeneticAlgorithm] | str = AGEMOEA2,
@@ -87,7 +54,6 @@ class RealPymooOptimizer(Optimizer):
         if space is not None:
             self.set_space(space)
 
-    # ------------------------------------------------------------ setup
     def _sampler(self):
         s = self._algo_params.get("sampling")
         if s is None:
@@ -132,20 +98,13 @@ class RealPymooOptimizer(Optimizer):
         self.set_space(space)
 
     def set_sampling(self, sampling: Any) -> None:
-        """Replace the initial sampler (takes effect at the next set_space).
-
-        Only real-coded samplers that can be bound to the genotype space
-        (``bind(space)``, e.g. MagnitudeStratifiedSampling) are accepted: the
-        legacy integer samplers (sparse, sparse_multitier, ...) would draw
-        integer ranks into the real genotype.
-        """
+        """Replace the initial sampler (takes effect at the next set_space)."""
         if not hasattr(sampling, "bind"):
             raise ValueError(
                 f"{type(sampling).__name__} is an integer-genotype sampler; the real-coded "
                 "optimizer needs optimizer.sampling.mode = 'stratified_magnitude'")
         self._algo_params = {**self._algo_params, "sampling": sampling}
 
-    # ------------------------------------------------------------ Optimizer API
     def update(self) -> None:
         static = StaticProblem(self._problem, F=np.column_stack(self._fitness))
         Evaluator().eval(static, self._pop_current)
@@ -159,7 +118,6 @@ class RealPymooOptimizer(Optimizer):
     def reset(self) -> None:
         self._init_algorithm()
 
-    # ------------------------------------------------------------ properties
     @property
     def space(self) -> GenotypeSpace | None:
         return self._space

@@ -1,48 +1,4 @@
-"""MMBA search on the real-coded genotype: cross first, then shrink the magnitude.
-
-Phase 1 (cross): generation 0 comes from the shared magnitude-stratified sampler.
-Each following generation keeps the individuals with the lowest signed margin
-m = sign(g_anchor) * g (m < -tau: the predicted answer differs from the nominal
-one), recombines and mutates them with the shared operators (SBX + block-wise
-PM) and adds a few fresh samples for exploration. Guidance is the margin only;
-magnitude is not optimised in this phase. Ablation ``guided=False``: fresh
-samples only.
-
-Phase 2 (minimise magnitude), from the first crossing C (the smallest-magnitude
-crossing of that generation):
-
-(a) global line: bracket the smallest crossing lam of scale(C, lam) on [0, 1]
-    (lam = 0 is the unedited seed, non-crossing by the anchor definition);
-(b) block lines: scale ONE block of the incumbent by mu in [0, 1] (the other
-    block fixed), bracket the smallest crossing mu (mu = 0 is evaluated first:
-    a block that is not needed is dropped), then alternate to the other block;
-    stop when a full round shrinks no block by more than eps;
-(c) each line stops when its ON/OFF pair differs by <= eps in its scale
-    parameter; the last line's pair is the boundary pair.
-
-A line is bracketed by batched bisection (k-section): the tester evaluates one
-generation of pop_size individuals at a time, so a generation evaluates
-pop_size equally spaced points inside the current bracket [lo, hi] and the
-new bracket is (largest non-crossing point below the smallest crossing point,
-smallest crossing point). The bracket shrinks by a factor pop_size + 1 per
-generation (k = 1 is plain bisection). On a non-monotone line it keeps the
-smallest crossing seen.
-
-When the lines have converged and budget is left, Phase 1 restarts, guided by
-the margin as before but restricted to weighted magnitude < |C| (C2 decision
-2026-11-28): every offspring and fresh sample at or above |C| is rescaled
-(scale(g, lam)) to a magnitude drawn in [0.5, 1) * |C|. A crossing below |C|
-becomes the incumbent and Phase 2 runs again from (a).
-
-Magnitudes are the weighted ones of :class:`~mmb.optimizer.genotype.GenotypeSpace`
-(w_img * RMS(c), w_txt * t, L2 over blocks); they select the first crossing,
-rank restarts and are the incumbent's fitness.
-
-Interface: the tester calls observe_margin(m) for each generation before
-assign_fitness(); best_candidates holds the incumbent (fitness = its
-magnitude), boundary_pair the ON/OFF pair (the tester calls annotate_pair
-with whether the rendered OFF/ON texts differ), trace one record per generation.
-"""
+"""MMBA search on the real-coded genotype"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -102,7 +58,6 @@ class MMBAOptimizer(RealPymooOptimizer):
         self._last_block = None
         self._trace: list[dict] = []
 
-    # ---------------------------------------------------------------- hooks
     def observe_margin(self, m) -> None:
         self._margin = np.asarray(m, dtype=float)
 
@@ -120,10 +75,7 @@ class MMBAOptimizer(RealPymooOptimizer):
 
     @property
     def boundary_pair(self) -> dict | None:
-        """ON/OFF pair of the last converged line: ``on`` crosses, ``off``
-        does not, ``gap`` = their distance in the line's scale parameter,
-        ``line`` = global | image | text, ``kind`` = text_step (rendered
-        texts differ) | continuous (same text) | None (not annotated yet)."""
+        """ON/OFF pair of the last converged line"""
         return self._pair
 
     def annotate_pair(self, texts_differ: bool) -> None:
@@ -133,13 +85,12 @@ class MMBAOptimizer(RealPymooOptimizer):
             self._pair["kind"] = "text_step" if texts_differ else "continuous"
 
     def assign_fitness(self, fitness, *data) -> None:
-        """Store fitness; once a crossing exists, best_candidates stays the
-        incumbent (the base class would replace it by the |m| Pareto set)."""
+        """Store fitness; once a crossing exists, best_candidates stays the incumbent (the base class would replace it by
+        the |m| Pareto set)."""
         super().assign_fitness(fitness, *data)
         if self._best is not None:
             self._set_best(*self._best)
 
-    # ---------------------------------------------------------------- helpers
     def _crossing(self, m: np.ndarray) -> np.ndarray:
         return m < -self._tau
 
@@ -269,7 +220,6 @@ class MMBAOptimizer(RealPymooOptimizer):
             X = np.vstack([self._vary(x[order[:mu]], n - n_fresh), self._fresh(n_fresh)])
         return self._below(X, cap)
 
-    # --------------------------------------------------------- optimizer API
     def update(self) -> None:
         x = self._x_current
         m = self._margin if self._margin is not None else np.asarray(self._fitness[0], dtype=float)
@@ -314,7 +264,6 @@ class MMBAOptimizer(RealPymooOptimizer):
             if self._line is not None:
                 nxt = self._line_points(n)
             else:
-                # first restart generation after convergence: fresh samples below |C|
                 prev = x if rec.get("stage") == "restart" else None
                 nxt = self._restart(prev, m if prev is not None else None, n)
             g = self._best[0]

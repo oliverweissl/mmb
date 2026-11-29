@@ -57,6 +57,5 @@ class VLMSUT(SUT):
     def device_str(self) -> str:
         return str(self._device)
 
-    # No inference cache: the trace keeps cache_hit=False and zero cache counts.
     cache_stats = property(lambda self: {"hits": 0, "misses": 0})
     last_call_cached = False

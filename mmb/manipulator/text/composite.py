@@ -1,11 +1,4 @@
-"""Composite text manipulator: one genotype block per operator, applied in CANONICAL_ORDER.
-
-Run time (2026-11-28 trim): the only text operator is ``question_pool`` (two float genes (t, u) choosing a whole
-validated question from configs/text/question_pool.json); profile ``question_pool_only``. The machinery stays
-generic: an operator declares ``continuous = True`` for real-valued genes in [0, 1] (bounds xl/xu, uniform random
-genes in [0, 1), scale(genes, lam)); any other operator has integer genes 0 .. bound-1 (0 = no edit), as the test
-stubs use. Operators not in CANONICAL_ORDER run after the listed ones, in the given order.
-"""
+"""Composite text manipulator"""
 
 from __future__ import annotations
 
@@ -29,11 +22,6 @@ from .types import TokenSequence, tokenize
 CANONICAL_ORDER: tuple[str, ...] = (
     "question_pool",       # continuous text block (t, u): replaces the whole question
 )
-
-
-# ---------------------------------------------------------------------------
-# Composite context
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -63,8 +51,7 @@ class CompositeManipulationContext:
 
     @property
     def xu(self) -> NDArray[np.float64]:
-        """Inclusive upper bounds per gene: 1.0 for continuous genes (u is upper-open: u = 1 renders as the last band
-        member), bound - 1 for integer genes."""
+        """Inclusive upper bounds per gene"""
         parts = [np.ones(d) if self._cont(i) else np.asarray(b, dtype=np.float64) - 1.0
                  for i, (d, b) in enumerate(zip(self.op_gene_dims, self.op_gene_bounds)) if d > 0]
         return np.concatenate(parts) if parts else np.empty(0)
@@ -98,17 +85,8 @@ class CompositeManipulationContext:
         return np.concatenate(out).astype(np.float64 if cont else np.int64)
 
 
-# ---------------------------------------------------------------------------
-# Composite manipulator
-# ---------------------------------------------------------------------------
-
-
 class CompositeTextManipulator:
-    """Text manipulator over a list of operators (run time: [QuestionPoolOperator]).
-
-    Construction: ``CompositeTextManipulator(nlp, operators)`` or ``CompositeTextManipulator.from_config(text_config)``
-    (profile library -> operators).
-    """
+    """Text manipulator over a list of operators (run time"""
 
     def __init__(
         self,
@@ -132,15 +110,7 @@ class CompositeTextManipulator:
         device: str | None = None,
         redis_url: str | None = None,
     ) -> "CompositeTextManipulator":
-        """Build a composite from a TextConfig.
-
-        :param device: Default device for model-bearing operators (Synonym
-            MLM). Per-operator ``extras["device"]`` overrides. Pass the
-            top-level experiment device so the MLM matches the SUT.
-        :param redis_url: Optional Redis URL for the Synonym candidate
-            cache. Typically ``cfg.sut.redis_url`` so it shares the SUT's
-            cache server.
-        """
+        """Build a composite from a TextConfig."""
         nlp = spacy.load(
             text_config.spacy_model,
             disable=["ner", "parser", "lemmatizer"],
@@ -194,8 +164,7 @@ class CompositeTextManipulator:
             op.w_txt = float(value)
 
     def scale(self, genes: NDArray, lam: float, ctx: CompositeManipulationContext | None = None) -> NDArray[np.float64]:
-        """Text block of scale(g, lam): each continuous operator scales its own block (question_pool: t -> lam t,
-        u unchanged). Needs ctx unless there is a single operator. Integer operators cannot be scaled."""
+        """Text block of scale(g, lam)"""
         genes = np.asarray(genes, dtype=np.float64)
         if ctx is None:
             if len(self._operators) != 1:
@@ -215,9 +184,6 @@ class CompositeTextManipulator:
             out.append(op.scale(blk, lam))
         return np.concatenate(out) if out else np.empty(0)
 
-    # ------------------------------------------------------------------
-    # Two-phase API
-    # ------------------------------------------------------------------
 
     def prepare(
         self,

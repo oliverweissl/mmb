@@ -1,16 +1,4 @@
-"""Inference-only VQGAN: Encoder, Decoder, VectorQuantizer, VQModel.
-
-Self-contained reimplementation of the taming-transformers VQModel
-with identical architecture and state_dict key naming. No dependency
-on taming, pytorch-lightning, einops, or omegaconf.
-
-Weight-compatible with:
-  - CompVis/taming-transformers checkpoints (.ckpt)
-  - HuggingFace repos (thomwolf/vqgan_imagenet_f16_1024, etc.)
-
-Only the forward path is implemented. Training-specific code (loss,
-discriminator, commitment loss, gradient straight-through) is omitted.
-"""
+"""Inference-only VQGAN"""
 
 from __future__ import annotations
 
@@ -19,11 +7,6 @@ from typing import Any
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
-
-# ---------------------------------------------------------------------------
-# Primitives
-# ---------------------------------------------------------------------------
 
 
 def _swish(x: torch.Tensor) -> torch.Tensor:
@@ -139,11 +122,6 @@ class _AttnBlock(nn.Module):
         return x + h
 
 
-# ---------------------------------------------------------------------------
-# Encoder / Decoder
-# ---------------------------------------------------------------------------
-
-
 class Encoder(nn.Module):
     """VQGAN encoder: image → continuous latent grid."""
 
@@ -166,7 +144,6 @@ class Encoder(nn.Module):
         super().__init__()
         num_resolutions = len(ch_mult)
 
-        # Downsampling
         self.conv_in = nn.Conv2d(in_channels, ch, 3, stride=1, padding=1)
 
         curr_res = resolution
@@ -194,7 +171,6 @@ class Encoder(nn.Module):
                 curr_res //= 2
             self.down.append(down)
 
-        # Middle
         self.mid = nn.Module()
         self.mid.block_1 = _ResnetBlock(
             in_channels=block_in, out_channels=block_in,
@@ -206,7 +182,6 @@ class Encoder(nn.Module):
             temb_channels=0, dropout=dropout,
         )
 
-        # End
         self.norm_out = _normalize(block_in)
         out_z = 2 * z_channels if double_z else z_channels
         self.conv_out = nn.Conv2d(block_in, out_z, 3, stride=1, padding=1)
@@ -258,10 +233,8 @@ class Decoder(nn.Module):
         block_in = ch * ch_mult[-1]
         curr_res = resolution // 2 ** (num_resolutions - 1)
 
-        # z → block_in
         self.conv_in = nn.Conv2d(z_channels, block_in, 3, stride=1, padding=1)
 
-        # Middle
         self.mid = nn.Module()
         self.mid.block_1 = _ResnetBlock(
             in_channels=block_in, out_channels=block_in,
@@ -273,7 +246,6 @@ class Decoder(nn.Module):
             temb_channels=0, dropout=dropout,
         )
 
-        # Upsampling
         self.up = nn.ModuleList()
         for i_level in reversed(range(num_resolutions)):
             block = nn.ModuleList()
@@ -295,7 +267,6 @@ class Decoder(nn.Module):
                 curr_res *= 2
             self.up.insert(0, up)
 
-        # End
         self.norm_out = _normalize(block_in)
         self.conv_out = nn.Conv2d(block_in, out_ch, 3, stride=1, padding=1)
 
@@ -325,21 +296,8 @@ class Decoder(nn.Module):
         return self.conv_out(h)
 
 
-# ---------------------------------------------------------------------------
-# Vector Quantizer (inference-only)
-# ---------------------------------------------------------------------------
-
-
 class VectorQuantizer(nn.Module):
-    """Nearest-neighbor codebook lookup.
-
-    At inference: finds the nearest codebook vector for each spatial
-    position and returns the quantized latent grid plus the indices.
-
-    Compatible with taming-transformers ``VectorQuantizer2`` weights.
-    The ``embedding`` parameter name matches the checkpoint key
-    ``quantize.embedding.weight``.
-    """
+    """Nearest-neighbor codebook lookup."""
 
     def __init__(self, n_codes: int, embed_dim: int) -> None:
         super().__init__()
@@ -350,11 +308,9 @@ class VectorQuantizer(nn.Module):
     def forward(
         self, z: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, tuple[None, None, torch.Tensor]]:
-        # z: (B, C, H, W) → (B, H, W, C) → (B*H*W, C)
         z_bhwc = z.permute(0, 2, 3, 1).contiguous()
         z_flat = z_bhwc.view(-1, self.embed_dim)
 
-        # L2 distance to each codebook entry: ||z - e||² = ||z||² + ||e||² - 2·z·eᵀ
         d = (
             torch.sum(z_flat**2, dim=1, keepdim=True)
             + torch.sum(self.embedding.weight**2, dim=1)
@@ -364,10 +320,8 @@ class VectorQuantizer(nn.Module):
         min_indices = torch.argmin(d, dim=1)
         z_q = self.embedding(min_indices).view(z_bhwc.shape)
 
-        # Straight-through (gradient passes through as if z_q == z)
         z_q = z + (z_q.permute(0, 3, 1, 2).contiguous() - z).detach()
 
-        # Commitment loss (not used at inference, but keeps interface compatible)
         loss = torch.tensor(0.0, device=z.device)
 
         return z_q, loss, (None, None, min_indices)
@@ -381,21 +335,8 @@ class VectorQuantizer(nn.Module):
         return z_q.permute(0, 3, 1, 2).contiguous()
 
 
-# ---------------------------------------------------------------------------
-# VQModel (top-level)
-# ---------------------------------------------------------------------------
-
-
 class VQModel(nn.Module):
-    """VQGAN: Encoder → Quantizer → Decoder.
-
-    Inference-only. Exposes ``encode()``, ``decode()``, and
-    ``quantize.get_codebook_entry()`` — the three operations
-    the codec needs.
-
-    State dict keys are identical to taming-transformers, so
-    pretrained weights load with ``strict=True``.
-    """
+    """VQGAN"""
 
     def __init__(
         self,
@@ -431,29 +372,13 @@ class VQModel(nn.Module):
     def encode(
         self, x: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, tuple[None, None, torch.Tensor]]:
-        """Encode image tensor to quantized latent grid + codebook indices.
-
-        Args:
-            x: (B, 3, H, W) in [-1, 1].
-
-        Returns:
-            (z_q, loss, (None, None, indices)) where
-            z_q is (B, embed_dim, Hq, Wq) and indices is (B*Hq*Wq,).
-        """
+        """Encode image tensor to quantized latent grid + codebook indices."""
         # Cast to the weights' dtype: another thread loading a SUT can switch torch's
-        # default dtype to bf16 while tensors for this model are being created.
         h = self.encoder(x.to(self.quant_conv.weight.dtype))
         h = self.quant_conv(h)
         return self.quantize(h)
 
     def decode(self, z_q: torch.Tensor) -> torch.Tensor:
-        """Decode quantized latent grid to image tensor.
-
-        Args:
-            z_q: (B, embed_dim, Hq, Wq).
-
-        Returns:
-            (B, 3, H, W) in approximately [-1, 1].
-        """
+        """Decode quantized latent grid to image tensor."""
         z_q = self.post_quant_conv(z_q.to(self.post_quant_conv.weight.dtype))
         return self.decoder(z_q)

@@ -1,24 +1,4 @@
-"""ImageNet data loading utilities.
-
-Shared by experiments and demos. Streams from HuggingFace
-``ILSVRC/imagenet-1k`` (requires agreement to the license on HF Hub).
-
-:class:`ImageNetCache` manages one *primary* (writable) cache directory
-and zero or more *fallback* (read-only) directories.  When loading
-images the cache merges results from all locations (primary first),
-deduplicating by filename.  New images are always written to the
-primary directory.
-
-Usage::
-
-    from mmb.data.imagenet import ImageNetCache
-
-    cache = ImageNetCache()                       # ~/.cache/imagenet
-    cache = ImageNetCache(                        # with an external drive
-        fallbacks=[Path("/Volumes/<drive>/Cache/imagenet")],
-    )
-    samples = cache.load_samples(["macaw", "peacock"], n_per_class=5)
-"""
+"""ImageNet data loading utilities."""
 
 from __future__ import annotations
 
@@ -53,23 +33,8 @@ class ImageSample:
     class_name: str
 
 
-# ---------------------------------------------------------------------------
-# Multi-directory cache
-# ---------------------------------------------------------------------------
-
-
 class ImageNetCache:
-    """Multi-location ImageNet image cache.
-
-    Scans all directories once at construction and builds an in-memory
-    index ``{safe_category_name: [Path, ...]}``.  The first directory
-    is the *primary* (writable); the rest are read-only fallbacks that
-    are silently skipped when not mounted.
-
-    :param dirs: Cache directories.  First = primary (writable),
-        rest = read-only fallbacks.  Empty → ``".cache/imagenet"``
-        relative to the current working directory.
-    """
+    """Multi-location ImageNet image cache."""
 
     def __init__(self, dirs: Sequence[Path] = ()) -> None:
         resolved = list(dirs) if dirs else [Path(".cache") / "imagenet"]
@@ -83,7 +48,6 @@ class ImageNetCache:
                 ", ".join(str(d) for d in active),
             )
 
-    # -- Index build --------------------------------------------------------
 
     @staticmethod
     def _safe_name(category: str) -> str:
@@ -118,7 +82,6 @@ class ImageNetCache:
             self._index[safe] = []
         return self._index[safe]
 
-    # -- Labels -------------------------------------------------------------
 
     def labels(self) -> list[str]:
         """Load the 1000 ImageNet class labels (download once to primary)."""
@@ -131,7 +94,6 @@ class ImageNetCache:
         urllib.request.urlretrieve(IMAGENET_LABELS_URL, dest)
         return json.loads(dest.read_text())
 
-    # -- Write (primary only) -----------------------------------------------
 
     def _save_image(
         self, category: str, image: Image.Image, index: int,
@@ -143,19 +105,13 @@ class ImageNetCache:
         image.save(path)
         return path
 
-    # -- Public API ---------------------------------------------------------
 
     def load_samples(
         self,
         categories: list[str],
         n_per_class: int,
     ) -> list[ImageSample]:
-        """Load ImageNet validation images by category, with caching.
-
-        Merges images from all cache directories (primary + fallbacks).
-        Streams from HuggingFace only if any category still needs more
-        images than are available across all directories.
-        """
+        """Load ImageNet validation images by category, with caching."""
         labels = self.labels()
         if not categories:
             categories = labels
@@ -199,17 +155,10 @@ class ImageNetCache:
         need: dict[str, int],
         cached: dict[str, list[Path]],
     ) -> None:
-        """Stream ImageNet val and cache missing images to the primary dir.
-
-        Appends to the *cached* lists in place — since ``_cached()``
-        returns the live index list, the index stays in sync.
-        """
+        """Stream ImageNet val and cache missing images to the primary dir."""
         cat_indices = {labels.index(cat): cat for cat in need}
         remaining = dict(need)
 
-        # MMB_IMAGENET_REPO: an ungated mirror of the ILSVRC-2012 validation split
-        # with the same 1000-way label indices (e.g. Tsomaros/Imagenet-1k_validation);
-        # MMB_IMAGENET_DIR: a local snapshot of such a repo (parquet files).
         repo = os.environ.get("MMB_IMAGENET_REPO", "ILSVRC/imagenet-1k")
         local = os.environ.get("MMB_IMAGENET_DIR")
         if local:
@@ -239,24 +188,12 @@ class ImageNetCache:
                 break
 
 
-# ---------------------------------------------------------------------------
-# Convenience wrappers (backward-compatible module-level API)
-# ---------------------------------------------------------------------------
-
-
 def load_samples(
     categories: list[str],
     n_per_class: int,
     cache_dir: Path = _DEFAULT_CACHE_DIR,
 ) -> list[ImageSample]:
-    """Load samples using a single cache directory.
-
-    For multi-directory support use :class:`ImageNetCache` directly.
-    """
+    """Load samples using a single cache directory."""
     return ImageNetCache(dirs=[cache_dir]).load_samples(categories, n_per_class)
 
-
-# ---------------------------------------------------------------------------
-# Low-level streaming (no caching, for experiments that need full control)
-# ---------------------------------------------------------------------------
 
