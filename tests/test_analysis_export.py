@@ -116,8 +116,8 @@ class TestExport:
         num = export.export([csv], paper, runs_root=root, n_boot=200)
         gen = paper / "generated"
         for f in ("tables/e1.tex", "tables/e1_paired.tex", "figures/crossing-curve.pdf", "figures/gallery.pdf",
-                  "figures/predictor-main.pdf", "numbers.tex", "numbers_map.csv", "tables/primary.tex",
-                  "tables/e1_cluster.tex", "tables/cost.tex", "tables/boundary_pair.tex", "tables/min_modality.tex"):
+                  "figures/predictor-main.pdf", "numbers.tex", "numbers_map.csv",
+                  "tables/e1_cluster.tex", "tables/cost.tex"):
             assert (gen / f).exists() and (gen / f).stat().st_size > 0, f
         for f in ("tables/e1_budgets.tex", "tables/e2b.tex", "tables/arm_failure.tex", "tables/per", "tables/e4.tex",
                   "figures/per-cell-diff.pdf", "tables/e3.tex"):
@@ -146,11 +146,7 @@ class TestExport:
         assert "EOnePHolmCrossedANineAllAll" in m.index and "EOnePHolmEvalsAFiveAllAll" in m.index
         assert "EOnePHolmMagANineAllAll" in m.index                         # smallest-crossing magnitude vs MMBA
         assert not [k for k in m.index if "AThree" in k or "AOne" in k]       # dropped methods: no macro
-        assert "EPrimaryPairsAFiveQwenImagenet" in m.index and "EPrimaryPairsANineQwenImagenet" in m.index
-        assert "ECostMedMagAZeroAllAll" in m.index and "EPairShareOwnAZeroAllAll" in m.index
-        assert float(m["EPairShareOwnAZeroAllAll"]) == 100 and "EMinModImageAZeroAllAll" in m.index
-        a0 = df[df.sut.isin(["qwen", "internvl", "ministral"]) & (df.arm == "a0_directed")]
-        assert int(m["EPairNAZeroAllAll"]) == int(a0.bp_source.isin(["own_phase2", "posthoc_bisection"]).sum())
+        assert "ECostMedMagAZeroAllAll" in m.index
         assert m["EOneAtBudgetFiveZeroAZeroAllAll"] and "EOneAtBudgetCiOneZeroZeroANineAllAll" in m.index
         assert not [k for k in m.index if "Llava" in k]                      # LLaVA dropped: no macro for it
         assert not (paper / "generated" / "tables" / "e3.tex").exists()
@@ -183,18 +179,6 @@ class TestExport:
         export.export([c2], paper, n_boot=50, figures=False)
         assert not (paper / "generated" / "tables" / "e2b.tex").exists()
 
-    def test_validity_macros(self, tree, tmp_path):
-        root, csv = tree
-        v = tmp_path / "v.csv"
-        pd.DataFrame({"arm": ["a0_directed"] * 3 + ["a9_deepjanus"] * 2, "img_clip_cos": [0.9, 0.8, 0.7, 0.6, 0.5],
-                      "question_preserved": [True, True, False, True, True]}).to_csv(v, index=False)
-        paper = tmp_path / "s"
-        paper.mkdir()
-        export.export([csv], paper, validity=v, n_boot=50, figures=False)
-        m = pd.read_csv(paper / "generated" / "numbers_map.csv", dtype=str).set_index("macro")["value"]
-        assert m["ESevenMedianImgClipCosAZero"] == "0.800" and m["ESevenCrossingsANine"] == "2"
-        assert m["ESevenQuestionPreservedAZero"] == "66.7"
-        assert not (paper / "generated" / "tables" / "validity.tex").exists()     # removed table, macros only
 
 
 class TestAgree:
@@ -253,9 +237,7 @@ class TestTransfer:
         export.export([csv], paper, n_boot=50, figures=False, transfer=[p])
         m = pd.read_csv(paper / "generated" / "numbers_map.csv", dtype=str).set_index("macro")["value"]
         sub = raw[(raw.src_sut == "qwen") & (raw.dst_sut == "internvl")]
-        assert int(m["ETransferNQwenInternvlAll"]) == len(sub)
-        assert int(m["ETransferCountQwenInternvlAll"]) == int(sub.flipped_on_dst.sum())
-        assert "ETransferMeanOffDiagonalAll" in m.index and "ETransferShareQwenQwenImagenet" in m.index
+        assert "ETransferArmShareAZeroAll" in m.index
         for f in ("transfer.tex", "transfer_imagenet.tex", "transfer_pope.tex"):     # removed tables, macros only
             assert not (paper / "generated" / "tables" / f).exists()
 
@@ -352,19 +334,3 @@ class TestGallery:
             gallery.plot_gallery(broken, tmp_path / "bad.pdf")
         out = gallery.plot_gallery(picks, tmp_path / "g.pdf")
         assert out.exists() and out.read_bytes()[:4] == b"%PDF"
-
-
-class TestOmitArms:
-    def test_omitted_arm_is_legacy_only(self, tree, tmp_path):
-        _, csv = tree
-        paper = tmp_path / "om"
-        paper.mkdir()
-        num = export.export([csv], paper, n_boot=50, figures=False, omit_arms=frozenset({"a9"}),
-                            legacy={"EOneCrossShareANineAllAll": ("50.0", "old"), "EZzOnlyOld": ("1", "old")})
-        names = {r["macro"]: r for r in num.rows}
-        new = [k for k, r in names.items() if "ANine" in k and not r["description"].startswith("LEGACY")]
-        assert not new                                                  # nothing recomputed for the omitted arm
-        assert names["EOneCrossShareANineAllAll"]["description"].startswith("LEGACY")
-        assert "EOneCrossShareANineAllAll" in (paper / "generated" / "legacy_macros.txt").read_text()
-        t = (paper / "generated" / "tables" / "arm_main.tex").read_text() if (paper / "generated" / "tables" / "arm_main.tex").exists() else ""
-        assert "DeepJanus" not in t

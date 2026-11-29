@@ -66,13 +66,6 @@ class TestPaired:
         t = paired.paired_table(sub, "a0_directed", ("magnitude",), n_boot=100)
         assert full == 20 and t.iloc[0].n_pairs < 20
 
-    def test_primary_table_holm_across_strata(self):
-        df = synth(arms=("a0_directed", "a5_mimicry_objective", "a9_deepjanus"))
-        for arm in ("a5_mimicry_objective", "a9_deepjanus"):
-            t = paired.primary_table(df, arm=arm, n_boot=200)
-            assert len(t) == 4 and (t.p_holm_strata >= t.p - 1e-12).all()
-            assert set(t.task) == {"imagenet", "pope"} and set(t.arm) == {arm}
-
     def test_pooled_uses_cluster_column(self):
         df = synth()
         df["cluster_id"] = df.task + "/" + df.cell_id

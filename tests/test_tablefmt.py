@@ -4,7 +4,6 @@ import pandas as pd
 
 from mmb.analysis import stats as st
 from mmb.analysis import tablefmt as tf
-from mmb.analysis import validity_cost as vc
 
 
 def test_head_arrows_follow_the_direction_map():
@@ -54,19 +53,6 @@ def test_summary_table_has_arrows_and_one_best_per_column():
     assert r"\textbf{36}" not in tex                                            # counts are never bold
     gen0 = [r.split("&")[3] for r in rows]
     assert all(r"\textbf" not in g for g in gen0)                               # all tied: no best
-
-
-def test_validity_table_bold_within_task_block():
-    t = pd.DataFrame(dict(task=["imagenet", "imagenet", "pope", "pope"], arm=["a0_directed", "a9_deepjanus"] * 2,
-                          n_cross=[5, 5, 5, 5], n_runs=[10] * 4, med_lpips=[0.05, 0.10, 0.20, 0.10], med_txt=[0.2] * 4,
-                          img_share=[1, .8, .6, .9], txt_share=[0] * 4, both_share=[0] * 4, cons_share=[0, 0, 0, 0],
-                          cons_lo=[0] * 4, cons_hi=[0] * 4, rho_eval_lpips=[0] * 4, rho_eval_txt=[0] * 4,
-                          med_word_edit=[.2] * 4))
-    tex = vc.table_tex(t, {"imagenet": "ImageNet", "pope": "POPE"}, objective=False)
-    lines = [l for l in tex.splitlines() if "MMBA" in l or "DeepJanus" in l]
-    assert r"\textbf{0.05}" in lines[0] and r"\textbf{0.10}" in lines[3]       # LPIPS: lower is better, per task block
-    assert r"\textbf{0.10}" not in lines[1] and r"\textbf{0.20}" not in lines[2]
-    assert r"\downarrow" in tex
 
 
 def test_effect_cell_magnitude_bullet_and_dagger():

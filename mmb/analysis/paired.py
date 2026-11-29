@@ -141,30 +141,6 @@ def paired_table(df: pd.DataFrame, ref: str, metrics: Sequence[str] = DEFAULT_ME
     return out
 
 
-def primary_table(df: pd.DataFrame, ref: str = "a0_directed", arm: str = "a9_deepjanus",
-                  n_boot: int = st.N_BOOT) -> pd.DataFrame:
-    """Crossing share of arm vs ref per (task, SUT) stratum (the secondary comparisons a7 and a9 vs a0),
-    exact McNemar, Holm across strata."""
-    rows = []
-    for (task, sut), g in df.groupby(["task", "sut"], sort=True):
-        if not {ref, arm} <= set(g["arm"]):
-            continue
-        pt = paired_table(g, ref, ("crossed",), [arm], n_boot)
-        if len(pt):
-            r = pt.iloc[0].to_dict()
-            r.update(task=task, sut=sut)
-            rows.append(r)
-    out = pd.DataFrame(rows)
-    if len(out):
-        out["p_holm_strata"] = st.holm(out["p"].to_numpy())
-    return out
-
-
-# ---------------------------------------------------------------------------
-# mixed model
-# ---------------------------------------------------------------------------
-
-
 def mixed_model(df: pd.DataFrame, ref: str, arm: str, seed: int = st.BOOT_SEED) -> dict:
     """crossed ~ arm + (1 | cell) + (1 | sut:task): Bayesian mixed logit by variational Bayes
     (statsmodels BinomialBayesMixedGLM). Returns the log odds ratio of *arm* against *ref* with posterior

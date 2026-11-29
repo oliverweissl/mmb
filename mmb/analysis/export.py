@@ -23,7 +23,6 @@ Written under <paper>/generated/:
   tables/min_modality.tex                      modality of the smallest crossing per arm (EMinMod* macros)
   tables/arm_main.tex arm_cost.tex arm_ablation.tex   RQ tables (with --validity)
   tables/agree.tex, EAgree macros              greedy agreement and re-verification (only with --agree)
-  tables/human_validity.tex                    human validity (only with --human-validity)
   figures/crossing-curve.pdf predictor-main.pdf gallery.pdf
   numbers.tex numbers_map.csv                  one macro per headline number; names have no digits
 Every table file holds one adjustbox-wrapped tabular; captions stay in the paper.
@@ -40,7 +39,6 @@ import numpy as np
 import pandas as pd
 
 from mmb.analysis import paired as pr
-from mmb.analysis import predictors as pred
 from mmb.analysis import transfer as tr
 from mmb.analysis import stats as st
 from mmb.analysis import tablefmt as tf
@@ -51,8 +49,6 @@ DIGITS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"
 GRID_SUTS = ("qwen", "internvl", "ministral")
 #: arm prefixes not in the study (random search, GA, NSGA-II, hill climber, patch edits): filtered before any output
 DROPPED_ARMS = frozenset({"a1", "a2", "a3", "a4", "a8", "x2"})
-#: arm prefixes kept in the data but omitted from the paper (none by default; --omit-arms)
-PAPER_OMIT_ARMS = frozenset()
 #: RQ4 ablation arms are reported on rng seed 0 only; their seed-1 runs are filtered before any output
 SEED0_ONLY_ARMS = frozenset({"a6", "a7", "x1"})
 #: primary comparisons: (compared arm, its id prefix); each against the reference a0, Holm across (task, SUT) strata
@@ -147,12 +143,6 @@ class Numbers:
         self.seen.add(name)
         self.rows.append(dict(macro=name, value=str(value), description=desc, **meta))
 
-    def add_legacy(self, name: str, value: str, desc: str) -> None:
-        """A macro kept verbatim from an earlier export (no recomputation), so text that still cites it compiles."""
-        if name in self.seen:
-            return
-        self.seen.add(name)
-        self.rows.append(dict(macro=name, value=str(value), description="LEGACY " + desc))
 
     def write(self, out: Path) -> None:
         df = pd.DataFrame(self.rows)
@@ -210,66 +200,13 @@ def keyed_summary_tex(frames: list[tuple[list[str], pd.DataFrame]], key_headers:
             + "\n".join(body) + "\n\\bottomrule\n\\end{tabular}")
 
 
-
 def wrapped(tabular: str) -> str:
     return WRAP % tabular.strip()
 
 
-# Tables the paper no longer uses (removed by the authors, paper 49bb955/d7d7e8c): never written again, so an export
-# cannot bring them back. Their \res macros (EMinType*, ETransfer*, EValid*, ...) are still emitted.
-REMOVED_TABLES = frozenset({"arm_failure", "e1_budgets", "validity", "validity_cost", "validity_cost_min", "validity_main",
-                            "validity_sensitivity", "validity_sensitivity_min", "transfer", "transfer_imagenet",
-                            "transfer_pope", "e2b"})
-
-
-def is_removed_table(path: Path) -> bool:
-    """generated/tables/<REMOVED_TABLES>.tex and everything under generated/tables/per/."""
-    p = Path(path)
-    if p.parent.name == "tables":
-        return p.stem in REMOVED_TABLES
-    return "per" in p.parts and p.parts[p.parts.index("per") - 1:p.parts.index("per")] == ("tables",)
-
-
 def write_tex(path: Path, tabular: str) -> None:
-    if is_removed_table(path):
-        logger.debug("table %s removed from the paper: not written", path)
-        return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(wrapped(tabular))
-
-
-# ---------------------------------------------------------------------------
-# E2b table
-# ---------------------------------------------------------------------------
-
-
-def e2b_table(cells: pd.DataFrame, n_boot: int) -> tuple[str, pd.DataFrame, pd.DataFrame]:
-    keys = ["task", "sut"]
-    corr = pred.correlations(cells, "cell", keys, n_boot)
-    part = pred.partials(cells, "cell", keys, n_boot)
-    rows = []
-    for (task, sut), _ in cells.groupby(keys):
-        def pick(p, out, stat):
-            if corr.empty:
-                return "--"
-            r = corr[(corr.task == task) & (corr.sut == sut) & (corr.predictor == p) & (corr.outcome == out)
-                     & (corr.stat == stat)]
-            return pred._fmt(r["value"].iloc[0], r["lo"].iloc[0], r["hi"].iloc[0]) if len(r) else "--"
-        pr = part if part.empty else part[(part.task == task) & (part.sut == sut) & (part.predictor == "probe_gen0")
-                  & (part.outcome == "floor_nats")] if len(part) else part
-        pv = "--"
-        if len(pr):
-            r0 = pr.iloc[0]
-            pv = pred._fmt(r0["rho_partial"], r0["lo"], r0["hi"])
-        n = int(cells[(cells.task == task) & (cells.sut == sut)].shape[0])
-        rows.append([st.tex_escape(TASK_NAMES.get(task, task)), st.tex_escape(SUT_NAMES.get(sut, sut)), str(n),
-                     pick("probe_gen0", "floor_nats", "spearman"), pick("abs_prior_g", "floor_nats", "spearman"),
-                     pick("min_gen0", "floor_nats", "spearman"), pick("probe_gen0", "crossed", "auc"),
-                     pick("abs_prior_g", "crossed", "auc"), pv])
-    tab = st._booktabs("llrllllll", ["Task", "SUT", "Cells", r"$\rho$ floor: probe", r"$\rho$ floor: $|$prior$|$",
-                                     r"$\rho$ floor: gen-0 min", "AUC crossed: probe", r"AUC crossed: $|$prior$|$",
-                                     r"partial $\rho$ probe"], rows)
-    return tab, corr, part
 
 
 # ---------------------------------------------------------------------------
@@ -326,19 +263,6 @@ def add_paired_numbers(num: Numbers, sut: str, task: str, paired: pd.DataFrame) 
         if r.metric == "crossed":
             num.add(["EOne", "DiscRef", met] + tail, str(int(r.b_ref_only)), "pairs crossed only by the reference; " + desc)
             num.add(["EOne", "DiscArm", met] + tail, str(int(r.c_arm_only)), "pairs crossed only by the arm; " + desc)
-
-
-def add_predictor_numbers(num: Numbers, corr: pd.DataFrame, part: pd.DataFrame) -> None:
-    for _, r in corr.iterrows():
-        stat = "Rho" if r.stat == "spearman" else "Auc"
-        tail = [stat, camel(r.outcome), camel(r.predictor), camel(r.sut), camel(r.task)]
-        d = f"cell-level {r.stat} of {r.predictor} with {r.outcome}, {r.sut}, {r.task}, n={int(r.n)}"
-        num.add(["ETwoB"] + tail, f_num(r.value, 2, True), d)
-        num.add(["ETwoB", "Ci"] + tail, pred._fmt(r.value, r.lo, r.hi), d + " (with 95% CI)")
-    for _, r in part.iterrows():
-        tail = [camel(r.predictor), camel(r.given), camel(r.outcome), camel(r.sut), camel(r.task)]
-        num.add(["ETwoB", "Partial"] + tail, f_num(r.rho_partial, 2, True),
-                f"partial rho of {r.predictor} given {r.given} with {r.outcome}, {r.sut}, {r.task}")
 
 
 def _bool(s: pd.Series) -> pd.Series:
@@ -468,58 +392,6 @@ def cluster_table_tex(t: pd.DataFrame, metrics=pr.DEFAULT_METRICS) -> str:
     return st._booktabs("l" + "r" * len(metrics), ["Arm vs directed"] + [tf.head(METRIC_HEAD.get(m, m), m) for m in metrics], rows)
 
 
-
-def primary_tex(t: pd.DataFrame) -> str:
-    """Primary comparisons per stratum: MMBA's crossing rate, and for each compared arm (MIMICRY-style, DeepJanus-style)
-    its crossing rate and the difference to MMBA in percentage points (arm minus MMBA) with its magnitude bullet and
-    dagger (exact McNemar, Holm across strata within each comparison)."""
-    shorts = [s for _a, s in PRIMARY_ARMS if s in set(t["short"])]
-    rows = []
-    for (task, sut), g in t.groupby(["task", "sut"], sort=False):
-        ref = g.iloc[0]
-        row = [st.tex_escape(TASK_NAMES.get(task, task)), st.tex_escape(SUT_NAMES.get(sut, sut)), f"{100 * ref.ref_value:.0f}"]
-        for s in shorts:
-            q = g[g["short"] == s]
-            if q.empty:
-                row += ["--", "--"]
-                continue
-            r = q.iloc[0]
-            row += [f"{100 * r.arm_value:.0f}", tf.effect_cell(f"{100 * r['diff']:+.0f}", r["dz"], r.p_holm_strata)]
-        rows.append(row)
-    header = ["Task", "SUT", tf.head(r"\sysname{} (\%)", "crossed")]
-    for s in shorts:
-        header += [tf.head(st.tex_escape(st.arm_label(s)) + r" (\%)", "crossed"), "Difference (pp)"]
-    return st._booktabs("llr" + "rr" * len(shorts), header, rows)
-
-
-def primary_tables(df: pd.DataFrame, ref: str, n_boot: int) -> pd.DataFrame:
-    """paired.primary_table for every primary comparison present (column 'short' = the compared arm's prefix)."""
-    parts = []
-    arms = set(df["arm"])
-    for arm, short in PRIMARY_ARMS:
-        if ref in arms and arm in arms:
-            t = pr.primary_table(df, ref, arm, n_boot)
-            if len(t):
-                parts.append(t.assign(short=short))
-    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
-
-
-def add_primary_numbers(num: Numbers, t: pd.DataFrame, family: str = "EPrimary") -> None:
-    """EPrimary<Field><Arm><Sut><Task>: a0 vs the arm on the crossing share, per stratum."""
-    for _, r in t.iterrows():
-        tail = [arm_short(r["short"]), camel(r.sut), camel(r.task)]
-        d = f"primary comparison {r['short']} vs a0 crossing share, {r.sut}, {r.task}"
-        for f, v, what in (("Pairs", str(int(r.n_pairs)), "matched pairs"),
-                           ("RefShare", f_pct(r.ref_value), "a0 crossing share (%)"),
-                           ("ArmShare", f_pct(r.arm_value), f"{r['short']} crossing share (%)"),
-                           ("Diff", f_num(100 * r["diff"], 1, True), f"{r['short']} minus a0 (percentage points)"),
-                           ("DiffLo", f_num(100 * r.diff_lo, 1, True), "cell-cluster bootstrap 95% CI lower (pp)"),
-                           ("DiffHi", f_num(100 * r.diff_hi, 1, True), "cell-cluster bootstrap 95% CI upper (pp)"),
-                           ("P", f_p(r.p), "exact McNemar p"),
-                           ("PHolm", f_p(r.p_holm_strata), "Holm-adjusted across strata")):
-            num.add([family, f] + tail, v, f"{what}; {d}")
-
-
 # ---------------------------------------------------------------------------
 # cost of a crossing (smallest in-budget crossing), boundary pair, modality of the smallest crossing
 # ---------------------------------------------------------------------------
@@ -584,85 +456,7 @@ def add_cost_numbers(num: Numbers, sut: str, task: str, s: pd.DataFrame) -> None
         num.add(["ECost", "MedMinEvals"] + tail, f_smart(r.med_min_eval, 1), "median model calls to the smallest crossing; " + d)
 
 
-def pair_summary(df: pd.DataFrame) -> pd.DataFrame:
-    """Per arm: boundary pairs of the crossing runs. A pair is confirmed when bp_source is own_phase2 or
-    posthoc_bisection; gap, kind and extra calls over confirmed pairs. The extra calls of the boundary pair are spent
-    outside the search budget and never enter a budget-bound metric."""
-    rows = []
-    for arm, g in df.groupby("arm", sort=True):
-        c = g[g["crossed"].astype(bool)]
-        src = c["bp_source"].astype(str) if "bp_source" in c else pd.Series("none", index=c.index)
-        has = src.isin(st.PAIR_SOURCES)
-        p = c[has]
-        n, k = len(c), int(has.sum())
-        kind = p["bp_kind"].astype(str) if "bp_kind" in p else pd.Series(dtype=str)
-        rows.append(dict(arm=arm, n_runs=len(g), n_crossed=n, n_pair=k,
-                         share_pair=k / n if n else np.nan,
-                         share_own=float((src == "own_phase2").sum()) / n if n else np.nan,
-                         share_posthoc=float((src == "posthoc_bisection").sum()) / n if n else np.nan,
-                         med_gap=_med(p, "bp_gap"),
-                         share_text_step=float((kind == "text_step").mean()) if k else np.nan,
-                         share_continuous=float((kind == "continuous").mean()) if k else np.nan,
-                         med_extra_calls=_med(p, "nb_extra_calls")))
-    return pd.DataFrame(rows)
-
-
-def pair_tex(s: pd.DataFrame) -> str:
-    pct = lambda v: "--" if pd.isna(v) else f"{100 * v:.0f}"
-    gap = _cells(s.med_gap, 4, "bp_gap")
-    rows = [[st.tex_escape(st.arm_label(r.arm)), str(int(r.n_crossed)), pct(r.share_pair), pct(r.share_own),
-             pct(r.share_posthoc), gap[i], pct(r.share_text_step), pct(r.share_continuous),
-             "--" if pd.isna(r.med_extra_calls) else f_smart(r.med_extra_calls, 1)] for i, r in enumerate(s.itertuples())]
-    return st._booktabs("lrrrrrrrr", ["Arm", "Crossed", r"Pair (\%)", r"own Phase 2 (\%)", r"post hoc (\%)",
-                                      tf.head("Gap", "bp_gap"), r"text step (\%)", r"continuous (\%)",
-                                      "Extra calls (outside budget)"], rows)
-
-
-def add_pair_numbers(num: Numbers, sut: str, task: str, s: pd.DataFrame) -> None:
-    for _, r in s.iterrows():
-        tail = [arm_short(r.arm), camel(sut), camel(task)]
-        d = f"boundary pair, crossing runs; {r.arm}, {sut}, {task}"
-        for f, v, what in (("N", str(int(r.n_pair)), "crossing runs with a confirmed boundary pair"),
-                           ("Crossed", str(int(r.n_crossed)), "crossing runs"),
-                           ("Share", f_pct(r.share_pair), "share of crossing runs with a confirmed pair (%)"),
-                           ("ShareOwn", f_pct(r.share_own), "share of crossing runs with a pair from the search's own Phase 2 (%)"),
-                           ("SharePosthoc", f_pct(r.share_posthoc), "share of crossing runs with a post hoc bisection pair (%)"),
-                           ("MedGap", f_smart(r.med_gap, 4), "median gap of the confirmed pairs"),
-                           ("ShareTextStep", f_pct(r.share_text_step), "share of confirmed pairs that are a text step (%)"),
-                           ("ShareContinuous", f_pct(r.share_continuous), "share of confirmed pairs that are continuous (%)"),
-                           ("MedExtraCalls", f_smart(r.med_extra_calls, 1), "median extra model calls for the pair (outside the budget)")):
-            num.add(["EPair", f] + tail, v, f"{what}; {d}")
-
-
 MODALITIES = (("image", "Image"), ("text", "Text"), ("joint", "Joint"))
-
-
-def modality_summary(df: pd.DataFrame) -> pd.DataFrame:
-    """Per arm: which blocks the smallest in-budget crossing changed (min_modality image | text | joint)."""
-    rows = []
-    for arm, g in df.groupby("arm", sort=True):
-        c = in_budget_min(g)
-        m = c["min_modality"].astype(str) if "min_modality" in c else pd.Series(dtype=str)
-        m = m[m.isin([k for k, _ in MODALITIES])]
-        n = len(m)
-        rows.append(dict(arm=arm, n_min=n, **{f"share_{k}": float((m == k).mean()) if n else np.nan for k, _ in MODALITIES}))
-    return pd.DataFrame(rows)
-
-
-def modality_tex(s: pd.DataFrame) -> str:
-    pct = lambda v: "--" if pd.isna(v) else f"{100 * v:.0f}"
-    rows = [[st.tex_escape(st.arm_label(r["arm"])), str(int(r["n_min"]))] + [pct(r[f"share_{k}"]) for k, _ in MODALITIES]
-            for _, r in s.iterrows()]
-    return st._booktabs("lrrrr", ["Arm", "Smallest crossings", r"image only (\%)", r"text only (\%)", r"joint (\%)"], rows)
-
-
-def add_modality_numbers(num: Numbers, sut: str, task: str, s: pd.DataFrame) -> None:
-    for _, r in s.iterrows():
-        tail = [arm_short(r["arm"]), camel(sut), camel(task)]
-        d = f"smallest in-budget crossing; {r['arm']}, {sut}, {task}"
-        num.add(["EMinMod", "N"] + tail, str(int(r["n_min"])), "smallest crossings with a modality; " + d)
-        for k, nm in MODALITIES:
-            num.add(["EMinMod", nm] + tail, f_pct(r[f"share_{k}"]), f"share whose change is {k} (%); " + d)
 
 
 def add_wall_numbers(num: Numbers, sc: dict) -> None:
@@ -688,110 +482,6 @@ def add_mixed_numbers(num: Numbers, res: dict) -> None:
     num.add(["EMixed", "LogOr"] + tail, f_num(res["log_or"], 2, True), "log odds ratio (posterior mean); " + d)
     num.add(["EMixed", "LogOrCi"] + tail, f"[{res['lo']:+.2f}, {res['hi']:+.2f}]", "approximate 95% interval; " + d)
     num.add(["EMixed", "OddsRatio"] + tail, f_num(res["odds_ratio"], 2), "odds ratio; " + d)
-
-
-def add_transfer_numbers(num: Numbers, rows: list[dict]) -> None:
-    for r in rows:
-        tail = [camel(r["src"]), camel(r["dst"]), camel(r["task"])]
-        d = f"crossings found on {r['src']} replayed on {r['dst']}, {r['task']}"
-        num.add(["ETransfer", "Count"] + tail, str(r["k"]), "flipped on the destination; " + d)
-        num.add(["ETransfer", "N"] + tail, str(r["n"]), "crossings replayed; " + d)
-        num.add(["ETransfer", "Share"] + tail, f_pct(r["share"]), "share (%); " + d)
-        num.add(["ETransfer", "Ci"] + tail, f"[{100 * r['lo']:.0f}--{100 * r['hi']:.0f}]", "Wilson 95% CI (%); " + d)
-    for task in sorted({r["task"] for r in rows}):
-        m, n = tr.mean_off_diagonal(rows, task)
-        if n:
-            num.add(["ETransfer", "MeanOffDiagonal", camel(task)], f_pct(m), f"pooled share of crossings flipping another SUT (%), {task}")
-            num.add(["ETransfer", "MeanOffDiagonalN", camel(task)], str(n), f"crossing-destination pairs behind the pooled share, {task}")
-
-
-def add_transfer_paired(num: Numbers, tdf: pd.DataFrame, ref: str = "a0_directed") -> None:
-    """Paired transfer test: per source run the share of other SUTs whose answer the crossing flips; runs of each
-    arm are matched to the reference on (task, source SUT, rng seed, seed input); Wilcoxon signed-rank on the
-    differences (zero differences dropped, Pratt would keep them), Holm across arms."""
-    from scipy.stats import wilcoxon
-    t = tdf.copy()
-    key = t["run_dir"].astype(str).str.extract(r"_s(\d+)_seed_(\d+)_")
-    t["cell_idx"] = key[1]
-    if "rng_seed" not in t:          # older transfer CSVs: the rng seed is in the run name (_s<seed>_seed_<cell>_)
-        t["rng_seed"] = pd.to_numeric(key[0], errors="coerce")
-    t = t.dropna(subset=["cell_idx"])
-    t["flip"] = t["flipped_on_dst"].astype(str).str.lower().isin(("true", "1", "1.0"))
-    per = t.groupby(["arm", "task", "src_sut", "rng_seed", "cell_idx"])["flip"].mean().reset_index()
-    keys = ["task", "src_sut", "rng_seed", "cell_idx"]
-    a = per[per["arm"] == ref]
-    rows = []
-    for arm in sorted(set(per["arm"]) - {ref}):
-        m = a.merge(per[per["arm"] == arm], on=keys, suffixes=("_ref", "_arm"))
-        if len(m) < 5:
-            continue
-        diff = m["flip_arm"] - m["flip_ref"]
-        p = float(wilcoxon(diff, zero_method="wilcox").pvalue) if (diff != 0).any() else 1.0
-        rows.append(dict(arm=arm, n=len(m), ref=float(m["flip_ref"].mean()), val=float(m["flip_arm"].mean()),
-                         diff=float(diff.mean()), p=p))
-    if not rows:
-        return
-    ps = st.holm([r["p"] for r in rows]) if hasattr(st, "holm") else [min(1.0, r["p"] * len(rows)) for r in rows]
-    for r, ph in zip(rows, ps):
-        tail = [arm_short(r["arm"])]
-        d = f"transfer, {r['arm']} vs {ref}, {r['n']} matched crossing runs (both crossed)"
-        num.add(["ETransferPaired", "N"] + tail, str(r["n"]), "matched pairs; " + d)
-        num.add(["ETransferPaired", "RefShare"] + tail, f_pct(r["ref"]), "mean share of other SUTs flipped, reference (%); " + d)
-        num.add(["ETransferPaired", "ArmShare"] + tail, f_pct(r["val"]), "mean share of other SUTs flipped, arm (%); " + d)
-        num.add(["ETransferPaired", "Diff"] + tail, f_num(100 * r["diff"], 1, True), "arm minus reference (pp); " + d)
-        num.add(["ETransferPaired", "P"] + tail, f_p(r["p"]), "Wilcoxon signed-rank p; " + d)
-        num.add(["ETransferPaired", "PHolm"] + tail, f_p(ph), "Holm across arms; " + d)
-
-
-def human_tex(s: pd.DataFrame) -> str:
-    rows = []
-    for _, r in s.iterrows():
-        rows.append([st.tex_escape(r["stratum"]), st.tex_escape(TASK_NAMES.get(r["task"], r["task"])),
-                     st.tex_escape(st.arm_label(r["arm"]) if isinstance(r["arm"], str) and r["arm"] else "unedited control"),
-                     str(int(r["items"])), f"{r['valid_share']:.2f} [{r['lo']:.2f}, {r['hi']:.2f}]",
-                     f"{100 * r['cant_share']:.0f}"])
-    return st._booktabs("lllrrr", ["Stratum", "Task", "Method", "Items", "Valid share [95\\% CI]", "Can't tell (\\%)"], rows)
-
-
-def add_human_numbers(num: Numbers, s: pd.DataFrame) -> None:
-    for _, r in s.iterrows():
-        arm = r["arm"] if isinstance(r["arm"], str) and r["arm"] else "control"
-        tail = [camel(r["stratum"]), camel(r["task"]), arm_short(arm) if arm != "control" else "Control"]
-        d = f"human validity, {r['stratum']}, {r['task']}, {arm}, {int(r['items'])} items, {int(r['raters'])} raters"
-        num.add(["EHuman", "Share"] + tail, f_pct(r["valid_share"]), "valid share (%); " + d)
-        num.add(["EHuman", "Ci"] + tail, f"[{100 * r['lo']:.0f}--{100 * r['hi']:.0f}]", "95% bootstrap CI over items (%); " + d)
-        num.add(["EHuman", "Items"] + tail, str(int(r["items"])), "items; " + d)
-
-
-def add_validity_numbers(num: Numbers, vdf: pd.DataFrame) -> None:
-    cols = [c for c in ("img_clip_cos", "img_dino_cos", "img_lpips", "img_ssim", "txt_minilm_cos",
-                        "txt_word_edit") if c in vdf]
-    for arm, g in vdf.groupby("arm"):
-        for c in cols:
-            num.add(["ESeven", "Median", c, arm_short(arm)], f_num(float(g[c].median()), 3),
-                    f"median {c} of crossing inputs, arm {arm}")
-        n_all = len(g)
-        if "question_preserved" in g and "question_keyword_sim" in g:
-            g = g[g["question_keyword_sim"].notna()]    # defined with a protected keyword only (the POPE object); class-pair prompts have none
-        if "question_preserved" in g and len(g):
-            qp = g["question_preserved"].astype(str).str.lower().isin(("true", "1", "1.0"))
-            num.add(["ESeven", "QuestionPreserved", arm_short(arm)], f_pct(float(qp.mean())),
-                    f"share of crossing inputs whose question heuristic is preserved (%), arm {arm}")
-        num.add(["ESeven", "Crossings", arm_short(arm)], str(n_all), f"crossing inputs scored, arm {arm}")
-
-
-def validity_table(vdf: pd.DataFrame) -> str:
-    cols = [("img_clip_cos", "CLIP cos", "clip"), ("img_dino_cos", "DINOv2 cos", "dino"), ("img_lpips", "LPIPS", "lpips"),
-            ("img_ssim", "SSIM", "ssim"), ("txt_minilm_cos", "MiniLM cos", "minilm"), ("txt_word_edit", "word edits", "word_edit")]
-    cols = [(c, h, k) for c, h, k in cols if c in vdf]
-    arms = [(arm, g) for arm, g in vdf.groupby("arm")]
-    columns = []
-    for c, _, k in cols:
-        vals = [float(g[c].median()) for _, g in arms]
-        cells = [f"{v:.2f}" for v in vals]
-        columns.append(tf.bold_best(cells, vals, k, cells))
-    rows = [[st.tex_escape(st.arm_label(arm)), str(len(g))] + [columns[j][i] for j in range(len(cols))] for i, (arm, g) in enumerate(arms)]
-    return st._booktabs("lr" + "r" * len(cols), ["Arm", "Crossings"] + [tf.head(h, k) for _, h, k in cols], rows)
 
 
 # ---------------------------------------------------------------------------
@@ -913,9 +603,7 @@ def method_marks(df: pd.DataFrame, ref: str, pending: set[str]) -> tuple[dict[st
 def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid_suts=GRID_SUTS,
            validity: Path | None = None, runs_root: Path | None = None, n_boot: int = st.N_BOOT,
            figures: bool = True, agree: list[Path] | None = None,
-           transfer: list[Path] | None = None, human: Path | None = None,
-           planned: Path | None = None, omit_arms: frozenset = frozenset(), legacy: dict | None = None,
-           modswap: list[Path] | None = None) -> Numbers:
+           transfer: list[Path] | None = None, planned: Path | None = None) -> Numbers:
     from mmb.analysis import gallery, plots
 
     gen = Path(paper) / "generated"
@@ -932,7 +620,7 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
             v = adf.drop_duplicates("run_dir").set_index("run_dir")["cross_verified"]
             df["verified"] = df["run_dir"].map(v)
     pre = df["arm"].astype(str).str.split("_").str[0]
-    gone = pre.isin(DROPPED_ARMS | set(omit_arms))
+    gone = pre.isin(DROPPED_ARMS)
     if gone.any():    # arms not in the study (or omitted): no table, macro, curve or Holm family
         logger.warning("dropped %d runs of arms outside the study: %s", int(gone.sum()), sorted(set(df.loc[gone, "arm"])))
         df = df[~gone]
@@ -979,10 +667,8 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
         res = st.run_all(d, ref if ref in arms and len(arms) > 1 else None, _tmpdir(gen, sut, task), budgets, n_boot)
         add_summary_numbers(num, sut, task, res["summary"])
         add_curve_numbers(num, sut, task, res["curve"])
-        cs_, ps_, ms_ = cost_summary(d, n_boot), pair_summary(d), modality_summary(d)
+        cs_ = cost_summary(d, n_boot)
         add_cost_numbers(num, sut, task, cs_)
-        add_pair_numbers(num, sut, task, ps_)
-        add_modality_numbers(num, sut, task, ms_)
         ct = pd.DataFrame()
         if ref in arms and len(arms) > 1:
             ct = pr.paired_table(d, ref, pr.DEFAULT_METRICS, n_boot=n_boot)
@@ -1000,31 +686,12 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
             if len(ct):
                 write_tex(tabs / "e1_cluster.tex", cluster_table_tex(ct))
             write_tex(tabs / "cost.tex", cost_tex(cs_))
-            write_tex(tabs / "boundary_pair.tex", pair_tex(ps_))
-            write_tex(tabs / "min_modality.tex", modality_tex(ms_))
             if ref in arms:
                 for a in sorted(arms - {ref}):
                     add_mixed_numbers(num, pr.mixed_model(d.assign(cell_id=d["cluster_id"]), ref, a))
     _cleanup_tmp(gen)
-    pt = primary_tables(df, ref, n_boot)
-    if len(pt):
-        write_tex(tabs / "primary.tex", primary_tex(pt))
-        add_primary_numbers(num, pt)
     add_wall_numbers(num, sc)
 
-    need = {"prior_g", "probe_gen0", "min_gen0"}
-    if need <= set(df.columns) and df["prior_g"].notna().any():
-        a0 = df[df["arm"] == ref]
-        if len(a0):
-            try:
-                cells = pred.cell_frame(pred.prepare(a0), ["sut", "task"])
-                tab, corr, part = e2b_table(cells, n_boot)
-                corr.to_csv(gen / "e2b_cell_correlations.csv", index=False)
-                add_predictor_numbers(num, corr, part)
-            except (ValueError, KeyError) as e:
-                logger.warning("E2b skipped: %s", e)
-    else:
-        logger.warning("no prior_g / probe columns: E2b skipped")
     from mmb.analysis import hardness as hd
     hdf = hd.frame(df)
     if len(hdf):
@@ -1037,16 +704,9 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
         if len(vdf) and pending and "view" in vdf:
             vdf = vdf[~((vdf["view"] == "min") & vdf["run_dir"].isin(pending))]
         if len(vdf):
-            v1 = vdf[vdf["view"] == "first"] if "view" in vdf else vdf
-            add_validity_numbers(num, v1)
-            from mmb.analysis import validity_cost as vc
             from mmb.analysis import rq_tables as rq
             if {"sut", "task", "arm", "view"} <= set(vdf.columns):
                 _rq_tables(rq, tabs, df, vdf, grid_suts, num, method_marks(df, ref, pending)[0])
-            for view, fam, lab in (("min", "EValid", "smallest crossing"), ("first", "EValidFirst", "first crossing")):
-                vct = vc.validity_cost(vdf, df, grid_suts, view=view)
-                if len(vct):
-                    vc.add_numbers(num, vct, fam, lab)
 
     if agree:
         adf = load_agree(agree)
@@ -1061,7 +721,6 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
         tdf = tdf[~tdf["run_dir"].isin(excluded)]
         trows = tr.matrix_rows(tdf) if len(tdf) else []
         if trows:
-            add_transfer_numbers(num, trows)
             if "arm" in tdf:
                 for arm_name, tg in tdf.groupby("arm"):
                     for task_name, tt in [("All", tg)] + [(t, tg[tg["task"] == t]) for t in sorted(set(tg["task"]))]:
@@ -1069,13 +728,7 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
                         if n:
                             num.add(["ETransferArm", "Share", arm_short(arm_name), camel(task_name)], f_pct(m), f"pooled share of crossings flipping another SUT (%), arm {arm_name}, {task_name}")
                             num.add(["ETransferArm", "N", arm_short(arm_name), camel(task_name)], str(n), f"crossing-destination pairs behind it, arm {arm_name}, {task_name}")
-                add_transfer_paired(num, tdf, ref)
 
-    if human is not None and Path(human).exists():
-        hdf_ = pd.read_csv(human, keep_default_na=False)
-        if len(hdf_):
-            write_tex(tabs / "human_validity.tex", human_tex(hdf_))
-            add_human_numbers(num, hdf_)
 
     if figures:
         grid_df = sc.get(("All", "All"))
@@ -1093,24 +746,6 @@ def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid
                 add_teaser_numbers(num, gallery.teaser_facts(examples, runs_root=runs_root))
             except FileNotFoundError as e:
                 logger.warning("gallery skipped: %s", e)
-    if modswap:
-        from mmb.analysis import modality_swap as msw
-        md = msw.load(modswap)
-        if len(md):
-            for view in ("min", "first"):
-                if (md["view"] == view).any():
-                    msw.add_numbers(num, md, camel, view)
-            if figures and (md["view"] == "min").any():
-                msw.plot(md, figs / "modality-swap.pdf", st.arm_label, view="min")
-    if legacy:
-        kept = []
-        for name, (value, desc) in legacy.items():
-            if name not in num.seen:
-                num.add_legacy(name, value, desc)
-                kept.append(name)
-        (gen / "legacy_macros.txt").write_text("\n".join(sorted(kept)) + ("\n" if kept else ""))
-    else:
-        (gen / "legacy_macros.txt").unlink(missing_ok=True)
     num.write(gen)
     return num
 
@@ -1134,29 +769,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--runs-root", type=Path, default=None)
     ap.add_argument("--agree", type=Path, nargs="*", default=[], help="agreement_replay CSVs (one per SUT)")
     ap.add_argument("--transfer", type=Path, nargs="*", default=[], help="cross-SUT replay CSVs")
-    ap.add_argument("--human-validity", type=Path, default=None, help="analyze_ratings.py output CSV")
     ap.add_argument("--planned", type=Path, default=None, help="configs/generated/MAIN: planned configurations (data status)")
     ap.add_argument("--n-boot", type=int, default=st.N_BOOT)
     ap.add_argument("--no-figures", action="store_true")
-    ap.add_argument("--omit-arms", default=",".join(sorted(PAPER_OMIT_ARMS)),
-                    help="arm prefixes kept in the data but omitted from the paper (default: %(default)s; '' = none)")
-    ap.add_argument("--modswap", type=Path, nargs="*", default=None, help="scripts/modality_swap.py CSVs (EModSwap*, modality-swap.pdf)")
-    ap.add_argument("--legacy", action="store_true",
-                    help="also keep the macros of omitted arms from a full export (verbatim, listed in legacy_macros.txt)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    omit = frozenset(x for x in args.omit_arms.split(",") if x)
     kw = dict(ref=args.ref, grid_suts=args.grid_suts.split(","), validity=args.validity, runs_root=args.runs_root,
-              n_boot=args.n_boot, agree=args.agree or None, transfer=args.transfer or None, human=args.human_validity,
+              n_boot=args.n_boot, agree=args.agree or None, transfer=args.transfer or None,
               planned=args.planned)
-    legacy = None
-    if omit and args.legacy:
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "main.tex").write_text("")
-            full = export(args.csv, Path(tmp), figures=False, **kw)
-            legacy = {r["macro"]: (r["value"], r["description"]) for r in full.rows}
-    num = export(args.csv, args.paper, figures=not args.no_figures, omit_arms=omit, legacy=legacy, modswap=args.modswap, **kw)
+    num = export(args.csv, args.paper, figures=not args.no_figures, **kw)
     logger.info("wrote %d macros to %s", len(num.rows), args.paper / "generated")
     return 0
 

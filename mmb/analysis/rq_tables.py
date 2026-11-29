@@ -25,7 +25,6 @@ import pandas as pd
 
 from mmb.analysis import stats as st
 from mmb.analysis import tablefmt as tf
-from mmb.analysis import validity_cost as vc
 
 MIN_PARTNERS = 3
 SUT_NAMES = {"qwen": "Qwen3.5-4B", "internvl": "InternVL3.5-4B", "ministral": "Ministral-3-3B"}
@@ -50,6 +49,18 @@ FC = ("first_cross_eval", "first_cross_eval", "Calls to first", 0)
 MC = ("min_eval_idx", "min_eval_idx", "Calls to smallest", 0)
 MG = ("magnitude", "magnitude", "Magnitude", 3)
 WL = ("wall", "wall", "Runtime (s)", 0)
+
+
+
+def prepare(vdf: pd.DataFrame) -> pd.DataFrame:
+    """Add txt_dist = 1 - MiniLM cosine (0 when the prompt was not edited)."""
+    v = vdf.copy()
+    v["txt_dist"] = 1.0 - pd.to_numeric(v.get("txt_minilm_cos"), errors="coerce")
+    if "txt_edited" in v:
+        unedited = ~v["txt_edited"].astype(str).str.lower().isin(("true", "1", "1.0"))
+        v.loc[unedited & v["txt_dist"].isna(), "txt_dist"] = 0.0
+    v["img_lpips"] = pd.to_numeric(v["img_lpips"], errors="coerce")
+    return v
 
 
 def prefix(arm: str) -> str:
@@ -82,7 +93,7 @@ def metrics(d: pd.DataFrame, v: pd.DataFrame, v_first: pd.DataFrame | None = Non
                min_eval_idx=float(pd.to_numeric(d.loc[crossed, "min_eval_idx"], errors="coerce").median()) if n and crossed.any() and "min_eval_idx" in d else np.nan,
                magnitude=float(pd.to_numeric(d["magnitude"], errors="coerce").median()) if n and "magnitude" in d and pd.to_numeric(d["magnitude"], errors="coerce").notna().any() else np.nan,
                wall=float(pd.to_numeric(d["wall_s"], errors="coerce").median()) if n else np.nan)
-    vv = vc.prepare(v) if len(v) else v
+    vv = prepare(v) if len(v) else v
     if len(vv) and "mag_image" in d:
         vv = vv.merge(d[["run_dir", "mag_image", "min_text_changed"]].drop_duplicates("run_dir"), on="run_dir", how="left")
         s_run = vv.apply(_stealth, axis=1)
@@ -210,7 +221,7 @@ def _abl_keys(df: pd.DataFrame) -> list[str]:
 def ablation_runs(df: pd.DataFrame, vdf: pd.DataFrame, view: str = "min") -> pd.DataFrame:
     """One row per run: the per-run values behind the RQ4 columns, for the smallest in-budget crossing."""
     v = vdf[vdf["view"] == view] if "view" in vdf else vdf.iloc[0:0]
-    v = vc.prepare(v) if len(v) else v
+    v = prepare(v) if len(v) else v
     cols = ["run_dir", "img_lpips", "txt_word_edit"]
     r = df.merge(v[[c for c in cols if c in v]].drop_duplicates("run_dir"), on="run_dir", how="left") if len(v) else df.copy()
     for c in cols[1:]:
