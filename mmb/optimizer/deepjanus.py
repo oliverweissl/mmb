@@ -1,20 +1,4 @@
-"""DeepJanus-style search (Riccio and Tonella, ESEC/FSE 2020) on the real-coded
-genotype. DeepJanus evolves inputs towards the frontier of behaviours with two
-objectives: closeness to the frontier and sparseness w.r.t. an archive of
-frontier inputs already found (novelty), optimised with NSGA-II. Here:
-
-* closeness  = the proximity objective |g| supplied by the tester (proximity_only);
-* sparseness = range-normalised Euclidean distance of a genotype to the nearest
-  archive member, ``||(x - a) / (xu - xl)|| / sqrt(n_var)`` in [0, 1] (1.0
-  while the archive is empty), maximised;
-* archive    = genotypes with |g| <= archive_tau that are at least
-  archive_min_dist away from every member (DeepJanus' archive threshold).
-
-Sampler, SBX and block-wise PM are the shared operators of every method
-(:class:`~mmb.optimizer.real_pymoo_optimizer.RealPymooOptimizer`). The
-tester-facing interface is unchanged: one fitness array in, best candidates
-on the proximity objective out.
-"""
+"""DeepJanus-style search (Riccio and Tonella, ESEC/FSE 2020) on the real-coded genotype."""
 from __future__ import annotations
 
 import numpy as np
@@ -37,7 +21,6 @@ class DeepJanusOptimizer(RealPymooOptimizer):
         self._aug_fitness = None
         super().__init__(*args, **kwargs)
 
-    # NSGA-II runs on (closeness, -sparseness): two internal objectives.
     def _init_algorithm(self) -> None:
         self._setup_pymoo(2)
         self._best_candidates = [OptimizerCandidate(solution=self._x_current[0].copy(),

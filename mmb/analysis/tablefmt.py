@@ -1,15 +1,4 @@
-"""One place for the table conventions of the paper (user rules, STYLE.md).
-
-1. Every metric column header shows its direction: an up arrow for higher-is-better and a down arrow for
-   lower-is-better. Neutral columns (counts, n, p-values, correlations, differences) get no arrow.
-2. The best value in each metric column is bold within each comparison group (ties: all tied values; when every
-   value of a group ties there is no best, so nothing is bold). Counts are never bold.
-3. Comparison cells show one effect size against the reference arm, a magnitude bullet and a dagger when the
-   Holm-corrected paired test is significant (effect_cell); they are not bold.
-
-DIRECTION is the single map from a metric key to its direction; every table writer goes through head(),
-bold_best() and bold_if().
-"""
+"""One place for the table conventions of the paper (user rules, STYLE.md)."""
 from __future__ import annotations
 
 import math
@@ -20,15 +9,11 @@ ARROW = {UP: r" $\uparrow$", DOWN: r" $\downarrow$"}
 ALPHA = 0.05
 
 DIRECTION: dict[str, str] = {
-    # effectiveness (the generation-0 share and the budget-30 share are descriptive: every arm draws generation 0 from
-    # the same sampler, so they are not in this map and stay neutral)
     "crossed": UP, "band": UP, "label_flip": UP, "budget_share": UP,
-    # efficiency
     "word_edit": DOWN, "text_d": DOWN, "min_eval_idx": DOWN, "obj_txt_dist": DOWN,
     "magnitude": DOWN, "mag_image": DOWN, "mag_text": DOWN, "bp_gap": DOWN, "extra_calls": DOWN,
     "first_cross_eval": DOWN, "evals": DOWN, "floor": DOWN,
     "img_mag": DOWN, "txt_mag": DOWN, "wall": DOWN, "min_cross_eval": DOWN, "sut_calls": DOWN, "hv_mag": UP,
-    # validity proxies
     "lpips": DOWN, "lpips_bp": DOWN, "stealth": UP, "scr": UP, "d_edit": DOWN, "d_sem": DOWN, "txt_dist": DOWN, "text_change": DOWN, "lpips_share": UP, "txt_share": UP, "both_share": UP, "cons_share": UP,
     "obj_share": UP,
     "clip": UP, "dino": UP, "ssim": UP, "minilm": UP, "word_edit": DOWN,
@@ -45,8 +30,7 @@ def _ok(v) -> bool:
 
 
 def best_indices(values: Sequence, key: str, ties: Sequence[str] | None = None) -> set[int]:
-    """Indices of the best values of a comparison group. *ties* are the displayed strings: two values tie when they
-    display the same. No best (empty set) when fewer than two values exist or all of them tie."""
+    """Indices of the best values of a comparison group."""
     d = DIRECTION.get(key)
     idx = [i for i, v in enumerate(values) if _ok(v)]
     if d is None or len(idx) < 2:
@@ -71,17 +55,14 @@ def magnitude(dz: float) -> str | None:
 
 
 def effect_cell(text: str, dz: float, p_holm: float) -> str:
-    """One comparison cell: the effect size as text (percentage points for the crossing rate, Cohen's d_z for continuous
-    metrics), a magnitude bullet, and a dagger when the Holm-corrected paired test is significant (alpha 0.05).
-    Bold is not used here: it is reserved for the best value of a metric column."""
+    """One comparison cell"""
     m = magnitude(dz)
     cell = text + (" " + BULLET[m] if m else "")
     return cell + (DAGGER if _ok(p_holm) and p_holm < ALPHA else "")
 
 
 def cohens_dz(diffs) -> float:
-    """Paired Cohen's d_z: mean of the pair differences over their standard deviation (+-9.99 when they are all equal
-    and non-zero, 0 when they are all zero, nan below two pairs)."""
+    """Paired Cohen's d_z"""
     import numpy as np
     d = np.asarray(diffs, dtype=float)
     d = d[~np.isnan(d)]

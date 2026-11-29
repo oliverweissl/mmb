@@ -1,14 +1,4 @@
-"""Replays of stored crossings on the canonical scoring path (transfer, greedy agreement, modality swap).
-
-A run stores the renderings of its genotypes losslessly: anchor_recon.png (the all-zero genotype = the unedited input
-as the SUT sees it), min_cross.png/.json (the smallest in-budget crossing; json: text, full_prompt = text + answer
-suffix, g, genotype), first_cross.*, min_cross_neighbour.* (the OFF side of the boundary pair). Replaying these files
-is replaying the genotypes through the manipulator, without rebuilding the image backend per run.
-
-Scoring is the tester's canonical path (VLMBoundaryTester._canonical_g -> VLMSUT.process_input): ONE input per call,
-full-sequence teacher forcing, scorer.score_categories_tensor(image, prompt, categories). g = logp[class_a] - logp[class_b]
-with the run's target_classes; an input crosses when sign(g) differs from the anchor's.
-"""
+"""Replays of stored crossings on the canonical scoring path (greedy agreement)."""
 from __future__ import annotations
 
 import json
@@ -18,10 +8,8 @@ from typing import Iterable
 import numpy as np
 from PIL import Image
 
-#: SUTs of the study (LLaVA is not in it): name -> (model id, NF4 weight-only)
 SUT_IDS = {"qwen": ("Qwen/Qwen3.5-4B", False), "internvl": ("OpenGVLab/InternVL3_5-4B-HF", False),
            "ministral": ("mistralai/Ministral-3-3B-Instruct-2512", False)}
-#: crossing views: file stem of the stored crossing
 VIEWS = {"min": "min_cross", "first": "first_cross"}
 META = ("exp_id", "task", "sut", "arm", "rng_seed")
 
@@ -78,19 +66,6 @@ def _img(p) -> Image.Image:
     return Image.open(p).convert("RGB")
 
 
-def transfer_rows(its: list[dict], scorer, dst: str) -> list[dict]:
-    """Every crossing of another SUT replayed on dst: anchor and crossing scored alone; transfers when the signs differ."""
-    rows = []
-    for it in its:
-        if it["sut"] == dst:
-            continue
-        ga = canonical_g(scorer, _img(it["anchor_png"]), it["anchor_prompt"], it["cands"], it["target"])
-        gx = canonical_g(scorer, _img(it["cross_png"]), it["cross_prompt"], it["cands"], it["target"])
-        rows.append(dict(run_dir=it["run_dir"], src_sut=it["sut"], task=it["task"], arm=it["arm"], rng_seed=it["rng_seed"],
-                         dst_sut=dst, g_anchor_dst=ga, g_dst=gx, flipped_on_dst=bool((ga > 0) != (gx > 0))))
-    return rows
-
-
 def match_answer(answer: str, cands: list[str]) -> str:
     """Map a free-text answer to one candidate ('<ambiguous>' / '<other>' otherwise)."""
     import re
@@ -119,35 +94,6 @@ def agreement_row(it: dict, scorer) -> dict:
     out["cross_verified"] = (out["anchor_g_single"] > 0) != (out["cross_g_single"] > 0)
     out["cross_g_search"] = it["g_search"]
     return out
-
-
-def classify(a_cross: bool, b_cross: bool) -> str:
-    """Swap class of a verified crossing: (a) original image + edited question, (b) edited image + original question."""
-    return {(False, True): "image", (True, False): "text", (True, True): "either", (False, False): "joint"}[(a_cross, b_cross)]
-
-
-def swap_row(it: dict, scorer, label: str = "") -> dict:
-    """Modality attribution by swapping, all inputs scored alone on the canonical path: anchor, crossing, (a) original
-    image + edited question, (b) edited image + original question. Because the image depends only on the image block and
-    the question only on the text block, (a) and (b) are exactly the renderings of the crossing's genotype with the image
-    block, resp. the text block, set to zero."""
-    img0, img1 = _img(it["anchor_png"]), _img(it["cross_png"])
-    p0, p1 = it["anchor_prompt"], it["cross_prompt"]
-    g = lambda im, p: canonical_g(scorer, im, p, it["cands"], it["target"])
-    g0, gx, ga, gb = g(img0, p0), g(img1, p1), g(img0, p1), g(img1, p0)
-    side = np.sign(g0)
-    crosses = lambda x: bool(np.sign(x) != side)
-    verified = crosses(gx)
-    a0 = np.asarray(img0, dtype=np.int16)
-    return dict(run_dir=it["run_dir"], view=it["view"], label=label, sut=it["sut"],
-                **{k: it[k] for k in ("exp_id", "task", "arm", "rng_seed")}, seed_idx=it["stats"].get("seed_idx"),
-                g_anchor=g0, g_anchor_search=it["g_anchor_search"], g_cross=gx, g_cross_search=it["g_search"],
-                g_text_only=ga, g_image_only=gb, text_edited=p1 != p0,
-                image_edited=bool(np.abs(np.asarray(img1, dtype=np.int16) - a0).max() > 0) if img1.size == img0.size else True,
-                verified=verified, a_crosses=crosses(ga), b_crosses=crosses(gb),
-                cls=classify(crosses(ga), crosses(gb)) if verified else "unverified",
-                rel_text_only=ga / g0 if g0 else np.nan, rel_image_only=gb / g0 if g0 else np.nan,
-                rel_cross=gx / g0 if g0 else np.nan)
 
 
 def write_csv(rows: list[dict], out: Path) -> None:

@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "notes": [
+    {
+      "id": "n001",
+      "topic": "min_cross",
+      "kind": "finding",
+      "text": "`min_cross.json` already holds `mag_image`/`mag_text`/`within_budget`/`confirmed`; `block_magnitudes` is legacy",
+      "paths": {
+        "/home/oliver/gardens/mmb/mmb-analysis2/mmb/analysis/collect.py": "e002b24d3189b0bae17c84c075ebb19a4422df1594311ec27bc5e7a526278618"
+      },
+      "created_at": 1795962131.0174677,
+      "verified_at": 1795962131.0174677
+    },
+    {
+      "id": "n002",
+      "topic": "validity columns",
+      "kind": "finding",
+      "text": "RQ tables use only `view=min` and the columns `img_lpips`, `txt_word_edit`, `txt_minilm_cos`, `txt_edited`, `has_partner`, `pair_lpips`",
+      "paths": {
+        "/home/oliver/gardens/mmb/mmb-analysis2/mmb/analysis/rq_tables.py": "93a1b4e5c21bcf6c1773f149dc46d19d7e6ee9673daf84de235b2b9949faff05"
+      },
+      "created_at": 1795962131.0177467,
+      "verified_at": 1795962131.0177467
+    },
+    {
+      "id": "n003",
+      "topic": "trace text fields",
+      "kind": "finding",
+      "text": "`context.json` stores `text_original_tokens`/`text_pos_tags` from en_core_web_sm tagging (parser, ner and lemmatizer disabled), so spaCy stays a runtime dependency",
+      "paths": {
+        "mmb/common/seed_context.py": "31b3559635632dfef439a180acfd7c531f4c274d9f0c80e456235cd0f96fa918"
+      },
+      "created_at": 1795962182.5078294,
+      "verified_at": 1795962182.5078294
+    },
+    {
+      "id": "n004",
+      "topic": "image_only",
+      "kind": "finding",
+      "text": "profile `noop` gives no text genes, `op_order` () and `gene_bounds` an empty int64 array",
+      "paths": {
+        "mmb/config.py": "016620e3a549edcae33e41caeab32e52e12b1ebfd001a25201ac004ee10f431c"
+      },
+      "created_at": 1795962182.5082963,
+      "verified_at": 1795962182.5082963
+    },
+    {
+      "id": "n005",
+      "topic": "dacite",
+      "kind": "finding",
+      "text": "config loading is not strict, so dropped `TextConfig` fields don't break old YAMLs",
+      "paths": {
+        "mmb/runners/run_boundary_test.py": "f6b2dbcd19d84c7721a43b51bdbe04a327f1b6ad5ca30912c795c026258fe657"
+      },
+      "created_at": 1795962182.5152154,
+      "verified_at": 1795962182.5152154
+    },
+    {
+      "id": "n006",
+      "topic": "vq-f8 weights",
+      "kind": "finding",
+      "text": "cached checkpoint, about 880 MB",
+      "paths": {
+        "/home/oliver/.cache/torch/hub/vqgan/vq-f8/model.ckpt": "7a2961629ea47632ec8f8cb6b5e5e8ad4a9c5baa48a3c6592ef980d4d9225cb7"
+      },
+      "created_at": 1795962246.8894212,
+      "verified_at": 1795962246.8894212
+    },
+    {
+      "id": "n007",
+      "topic": "image codec",
+      "kind": "finding",
+      "text": "validity scoring still uses the VQGAN codec path",
+      "paths": {
+        "mmb/validity/score.py": "c63e72280ce2ed1bae11a50c4f41bb019e63150b838ec20288232a236c57a0d7"
+      },
+      "created_at": 1795962247.739775,
+      "verified_at": 1795962247.739775
+    },
+    {
+      "id": "n008",
+      "topic": "config in stats",
+      "kind": "finding",
+      "text": "the full ExperimentConfig goes into stats via asdict, so removing config fields changes stats keys",
+      "paths": {
+        "mmb/evolutionary/vlm_boundary_tester.py": "a9f22086bc140a7b2574ad01173e198ea9cd4051de8226dd017d6120dfe4af96"
+      },
+      "created_at": 1795962247.7465026,
+      "verified_at": 1795962247.7465026
+    }
+  ]
+}

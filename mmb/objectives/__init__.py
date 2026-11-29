@@ -13,12 +13,7 @@ def build_criteria(
     boundary_objective: str = "logprob_gap",
     proximity_only: bool = False,
 ) -> list[type]:
-    """Ordered criterion classes for a run; the boundary-proximity axis is always last.
-
-    :param modality: ``joint`` | ``image_only`` | ``text_only`` | ``grounding``.
-    :param boundary_objective: key of :data:`BOUNDARY_OBJECTIVES` (E1/E2 ablation).
-    :param proximity_only: single-objective run (use with ``optimizer.algorithm: ga``).
-    """
+    """Ordered criterion classes for a run; the boundary-proximity axis is always last."""
     crit: list[type] = []
     if not proximity_only:
         if modality != "text_only":

@@ -1,14 +1,4 @@
-"""Crossing-share-vs-evaluation-budget figure.
-
-Usage::
-
-    python -m mmb.analysis.plots results/e1.csv [more.csv ...] --out results/figures/crossing_curve.pdf \\
-        [--ref a0_directed] [--max-budget 1500] [--vline 50]
-
-One line per arm: share of runs with a crossing within b evaluations (log x), 95% percentile-bootstrap
-band (10,000 resamples, seed 42). Single-column width, greyscale shades with
-distinct line styles and markers.
-"""
+"""Crossing-share-vs-evaluation-budget figure."""
 from __future__ import annotations
 
 import argparse
@@ -24,7 +14,6 @@ import pandas as pd  # noqa: E402
 
 from mmb.analysis.stats import BOOT_SEED, N_BOOT, arm_label, curve_with_bands, load_results  # noqa: E402
 
-#: greyscale shades; arms also differ by line style and marker.
 PALETTE = ["0.0", "0.55", "0.3", "0.7", "0.15", "0.45", "0.6", "0.8"]   # greyscale: arms differ by shade, line style and marker
 LINESTYLES = ["-", "--", "-.", ":", (0, (5, 1)), (0, (3, 1, 1, 1)), "-", "--"]
 MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]
@@ -48,8 +37,7 @@ def plot_crossing_curve(
     height_in: float = 2.3,
     label_suffix: dict[str, str] | None = None,
 ) -> Path:
-    """Write the figure to *out* (PDF by extension) and return its path. label_suffix: arm -> text appended to its legend label
-    (e.g. ' (seed 0)' for a method that so far has fewer rng seeds than the reference)."""
+    """Write the figure to *out* (PDF by extension) and return its path."""
     label_suffix = label_suffix or {}
     max_budget = int(max_budget or df["budget"].max())
     grid = budget_grid(max_budget)
@@ -83,43 +71,6 @@ def plot_crossing_curve(
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, bbox_inches="tight", pad_inches=0.02)
-    plt.close(fig)
-    return out
-
-
-def plot_predictor_scatter(df: pd.DataFrame, out: Path | str, *, arm: str | None = "a0_directed",
-                           height_in: float = 2.3) -> Path:
-    """Generation-0 probe (median |g| of the initial population) against the run floor, log-log.
-
-    Colour = SUT, marker = task; one point per run of *arm* (all arms if None). Zero floors are drawn at
-    the smallest positive floor / 2 so they stay visible.
-    """
-    d = df if arm is None else df[df["arm"] == arm]
-    d = d[d["probe_gen0"].notna() & d["floor_nats"].notna() & (d["probe_gen0"] > 0)]
-    fl = d["floor_nats"].to_numpy(float)
-    pos = fl[fl > 0]
-    fl = np.where(fl > 0, fl, (pos.min() / 2) if len(pos) else 1e-6)
-    plt.rcParams.update({"pdf.fonttype": 42, "ps.fonttype": 42, "font.size": 7, "axes.linewidth": 0.6})
-    fig, ax = plt.subplots(figsize=(COLUMN_WIDTH_IN, height_in))
-    suts = sorted(set(d["sut"]))
-    tasks = sorted(set(d["task"]))
-    for i, s in enumerate(suts):
-        for k, t in enumerate(tasks):
-            m = ((d["sut"] == s) & (d["task"] == t)).to_numpy()
-            if m.any():
-                ax.scatter(d.loc[m, "probe_gen0"], fl[m], s=9, color=PALETTE[i % len(PALETTE)],
-                           marker=MARKERS[k % len(MARKERS)], linewidths=0.3, edgecolors="white", alpha=0.85,
-                           label=f"{s}, {t}")
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.set_xlabel("generation-0 probe: median $|g|$ (nats)")
-    ax.set_ylabel("run floor: min $|g|$ (nats)")
-    ax.grid(True, which="major", color="0.9", linewidth=0.4)
-    ax.legend(fontsize=5, frameon=False, ncol=2, loc="lower right")
-    fig.tight_layout(pad=0.3)
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out)
     plt.close(fig)
     return out
 

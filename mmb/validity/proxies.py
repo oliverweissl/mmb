@@ -1,16 +1,4 @@
-"""Image and text similarity proxies between a crossing input and its seed.
-
-Image (all between the crossing image and the unmodified seed image):
-  clip   -- CLIP ViT-B/32 image-image cosine
-  dino   -- DINOv2-small CLS-embedding cosine
-  lpips  -- LPIPS (AlexNet), a distance: 0 = identical
-  ssim   -- structural similarity on RGB, 1 = identical
-Text (edited prompt against the original question):
-  minilm -- all-MiniLM-L6-v2 sentence-embedding cosine
-  word_edit -- word-level Levenshtein distance divided by the longer word count, 0 = identical
-  question_preserved -- heuristic flag that the object / class word of the question is still readable
-All models run on CPU and are loaded lazily; pass your own :class:`ProxyModels` subclass in tests.
-"""
+"""Image and text similarity proxies between a crossing input and its seed."""
 from __future__ import annotations
 
 import difflib
@@ -24,22 +12,12 @@ CLIP_ID = "openai/clip-vit-base-patch32"
 DINO_ID = "facebook/dinov2-small"
 MINILM_ID = "sentence-transformers/all-MiniLM-L6-v2"
 
-#: A key word counts as still present when some token of the edited prompt matches it with a
-#: difflib ratio >= this value (inflections such as "dogs" still match "dog"). Heuristic, not calibrated.
 KEYWORD_MATCH_RATIO = 0.8
-#: Without an object word, the question counts as preserved when at least this fraction of the
-#: original question's content words is still present (same matching rule).
 CONTENT_KEPT_MIN = 0.8
 
 _STOP = frozenset("""a an the of in on at to is are was were be been this that these those it its what which who
 whom whose how why where when do does did there here with without for from by as and or but not no yes
 answer exactly one following options option listed list please""".split())
-
-
-
-# ---------------------------------------------------------------------------
-# Text proxies (pure, no models)
-# ---------------------------------------------------------------------------
 
 
 def _normalise(text: str) -> str:
@@ -93,12 +71,7 @@ def content_kept(original: str, edited: str) -> float:
 
 
 def question_preserved(original: str, edited: str, keyword: str | None = None) -> tuple[bool | None, float, float]:
-    """(flag, keyword_similarity, content_kept).
-
-    With a *keyword* (POPE: the object noun) the flag is whether the keyword is still present;
-    otherwise it is whether enough content words of the original question survive. The flag is a
-    heuristic about readability of the question's subject, not a judgment of meaning.
-    """
+    """(flag, keyword_similarity, content_kept)."""
     ck = content_kept(original, edited)
     if keyword:
         ks = keyword_similarity(keyword, edited)
@@ -112,11 +85,6 @@ def cosine(u, v) -> float:
     u, v = np.asarray(u, float).ravel(), np.asarray(v, float).ravel()
     d = np.linalg.norm(u) * np.linalg.norm(v)
     return float(u @ v / d) if d > 0 else float("nan")
-
-
-# ---------------------------------------------------------------------------
-# Image proxies
-# ---------------------------------------------------------------------------
 
 
 def match_size(img: Image.Image, ref: Image.Image) -> Image.Image:
@@ -139,11 +107,6 @@ def ssim(a: Image.Image, b: Image.Image) -> float:
     return float(structural_similarity(xa, xb, channel_axis=2, data_range=255, win_size=win))
 
 
-# ---------------------------------------------------------------------------
-# Models
-# ---------------------------------------------------------------------------
-
-
 class ProxyModels:
     """Lazily loaded CPU models. Subclass and override the four methods to fake them in tests."""
 
@@ -152,7 +115,6 @@ class ProxyModels:
         self.local = local_files_only
         self._clip = self._dino = self._lpips = self._minilm = None
 
-    # -- loading -----------------------------------------------------------
     def _load_clip(self):
         if self._clip is None:
             from transformers import CLIPImageProcessor, CLIPModel
@@ -185,7 +147,6 @@ class ProxyModels:
             self._minilm = SentenceTransformer(MINILM_ID, device=self.device, local_files_only=self.local)
         return self._minilm
 
-    # -- proxies -----------------------------------------------------------
     def clip_cos(self, a: Image.Image, b: Image.Image) -> float:
         import torch
 
@@ -230,12 +191,6 @@ def image_proxies(models: ProxyModels, seed_img: Image.Image, cross_img: Image.I
         "img_lpips": models.lpips(seed_img, cross_img),
         "img_ssim": ssim(seed_img, cross_img),
     }
-
-
-# ---------------------------------------------------------------------------
-# Visible text view (pre-registered in METHODOLOGY.md, 2026-11-22 07:50 UTC)
-# ---------------------------------------------------------------------------
-
 
 
 def text_proxies(models: ProxyModels, original: str, edited: str, keyword: str | None = None) -> dict:

@@ -1,22 +1,4 @@
-"""Score validity proxies for every crossing run.
-
-Usage::
-
-    python -m mmb.validity.score <runs_root> --out results/validity_<exp>.csv
-
-A crossing run is a directory with ``stats.json``, ``origin.png`` (the unmodified seed at codec
-resolution), ``first_cross.png`` and ``first_cross.json`` (``text, full_prompt, g, eval_idx,
-generation, genotype``). Runs without ``first_cross.*`` never crossed and get no row.
-The original question is ``stats["prompt_template"]``, unless the run records a per-item prompt
-(``seed_metadata["prompt_template"]``). The object word for the question check comes from
-``first_cross.json["meta"]["object"]``, ``seed_metadata["object"]`` or ``stats["object"]`` (POPE).
-
-Up to two rows per crossing run: view "first" (first_cross.*) and view "min" (min_cross.*, the run's smallest
-in-budget crossing, the method's output) with its weighted magnitudes (magnitude, mag_image, mag_text) and the
-boundary pair (min_cross_neighbour.*, the OFF side). Identifiers (``item_id`` = directory name, run_dir, cell_id,
-arm, sut, task, rng_seed), the crossing (eval index, generation, g) and the proxies of :mod:`mmb.validity.proxies`.
-The proxies are descriptive, not validity.
-"""
+"""Score validity proxies for every crossing run."""
 from __future__ import annotations
 
 import argparse
@@ -40,9 +22,7 @@ CROSS_COLUMNS = ["first_cross_eval", "first_cross_gen", "g_at_cross"]
 IMAGE_COLUMNS = ["img_clip_cos", "img_dino_cos", "img_lpips", "img_ssim"]
 TEXT_COLUMNS = ["txt_minilm_cos", "txt_word_edit", "question_preserved", "question_keyword_sim",
                 "question_content_kept", "txt_edited"]
-#: weighted magnitudes of the smallest crossing (min view only, from min_cross.json)
 MAG_COLUMNS = ["magnitude", "mag_image", "mag_text"]
-#: the boundary pair (min view only): the smallest crossing against its non-crossing neighbour (OFF side)
 PAIR_COLUMNS = ["has_partner", "pair_lpips", "pair_word_edit", "pair_txt_dist"]
 COLUMNS = ID_COLUMNS + ["view"] + CROSS_COLUMNS + MAG_COLUMNS + ["img_ref"] + IMAGE_COLUMNS + TEXT_COLUMNS + PAIR_COLUMNS
 
@@ -80,9 +60,7 @@ def _codec():
 
 
 def anchor_reference(run_dir: Path) -> tuple[Image.Image, str]:
-    """The unedited input as the SUT sees it: the codec reconstruction of the seed (resize + centre crop to the
-    codec resolution, then encode/decode). Runs save it as anchor_recon.png; for older runs it is computed here
-    (CPU, cached per origin image). origin.png itself is the raw photograph and is never the reference."""
+    """The unedited input as the SUT sees it"""
     run_dir = Path(run_dir)
     saved = run_dir / "anchor_recon.png"
     if saved.exists():
@@ -95,10 +73,8 @@ def anchor_reference(run_dir: Path) -> tuple[Image.Image, str]:
     return _RECON_CACHE[key], "computed"
 
 
-
 def pair_proxies(models: ProxyModels, run_dir: Path, cross_png: Path, cross_text: str) -> dict:
-    """Distance across the boundary pair: LPIPS between min_cross.png and min_cross_neighbour.png, the word edit distance and
-    the semantic distance (1 - MiniLM cosine) between their questions. Empty when the run has no partner."""
+    """Distance across the boundary pair"""
     npng, njson = Path(run_dir) / "min_cross_neighbour.png", Path(run_dir) / "min_cross_neighbour.json"
     if not (npng.is_file() and njson.is_file()):
         return {"has_partner": False}

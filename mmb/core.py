@@ -1,10 +1,4 @@
-"""Minimal base abstractions (vendored subset of SMOO, which is no longer a dependency).
-
-``Criterion``/``CriterionCollection`` (objectives), ``SUT``, ``Manipulator``,
-``Optimizer``/``OptimizerCandidate`` and the ``SMOO`` workflow base.  Optional
-heavy generators (StyleGAN-XL, diffusion) are still imported lazily from the
-external ``smoo`` package by their backends.
-"""
+"""Minimal base abstractions (vendored subset of SMOO, which is no longer a dependency)."""
 
 from __future__ import annotations
 
@@ -19,7 +13,6 @@ from numpy.typing import NDArray
 from torch import Tensor
 
 
-# --------------------------------------------------------------- objectives
 class Criterion(ABC):
     """A named objective. Subclasses set ``_name`` and implement ``evaluate``."""
 
@@ -93,7 +86,6 @@ class MatrixDistance(Criterion):
         return out[0] if batch_dim is None else out
 
 
-# ----------------------------------------------------------------- SUT / IO
 class SUT(ABC):
     """System under test."""
 
@@ -118,7 +110,6 @@ class Manipulator(ABC):
     def get_images(self, z: Tensor) -> Tensor: ...
 
 
-# ---------------------------------------------------------------- optimizer
 @dataclass
 class OptimizerCandidate:
     solution: Optional[NDArray]
@@ -195,7 +186,6 @@ class Optimizer(ABC):
     def n_var(self) -> int:
         return self._n_var
 
-# ----------------------------------------------------------------- workflow
 EarlyTerm = Optional[Callable[[Any], tuple[bool, Optional[Any]]]]
 
 

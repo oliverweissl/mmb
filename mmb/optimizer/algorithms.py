@@ -1,15 +1,4 @@
-"""Search algorithms selectable via ``optimizer.algorithm`` (E1 baselines).
-
-Real-coded genotype (2026-11-28): both custom baselines work on float genes.
-``random`` redraws from the shared initial sampler; ``hillclimb`` draws its
-mutants with the shared mutation operator (block-wise PM), so it differs
-from the GA arms only in selection, not in the variation operators.
-
-``agemoea2`` is the thesis default; ``nsga2`` and ``ga`` (single objective)
-are standard pymoo baselines; ``random`` redraws every generation from the
-initial sampler with no selection pressure -- the equal-budget control that
-isolates what directed search contributes.
-"""
+"""Search algorithms selectable via ``optimizer.algorithm`` (E1 baselines)."""
 
 from __future__ import annotations
 
@@ -34,12 +23,7 @@ class _KeepAll(Survival):
 
 
 class RandomSearch(GeneticAlgorithm):
-    """Selection-free baseline: every generation is a fresh sample.
-
-    The sampler passed as ``sampling`` is reused each generation when it is a
-    pymoo ``Sampling``; a pre-built matrix (used for generation 0 only) falls
-    back to uniform float sampling afterwards.
-    """
+    """Selection-free baseline"""
 
     def __init__(self, pop_size: int = 50, sampling=None, **kwargs) -> None:
         sampling = sampling if sampling is not None else FloatRandomSampling()
@@ -54,12 +38,7 @@ class RandomSearch(GeneticAlgorithm):
 
 
 class HillClimb(GeneticAlgorithm):
-    """(1+lambda) hill climber on the scalar proximity |g| (use with
-    optimizer.proximity_only=true): every generation draws lambda = pop_size
-    mutants of the incumbent with the shared mutation operator (the one the
-    GA arms use) and keeps the best of incumbent + mutants. Classic SBST
-    local-search baseline; generation 0 uses the same sampler as the other
-    arms, so the comparison isolates the selection scheme."""
+    """(1+lambda) hill climber on the scalar proximity |g| (use with optimizer.proximity_only=true)"""
 
     def __init__(self, pop_size: int = 50, sampling=None, mutation=None, seed=None, **kwargs) -> None:
         sampling = sampling if sampling is not None else FloatRandomSampling()
@@ -89,7 +68,6 @@ class HillClimb(GeneticAlgorithm):
         n = self.n_offsprings
         base = self._best_x if self._best_x is not None else self.pop.get("X")[0]
         pop = Population.new(X=np.repeat(np.asarray(base, dtype=float)[None, :], n, axis=0))
-        # every mutant must differ from the incumbent: apply with probability 1
         X = self._mut._do(self.problem, pop.get("X"), random_state=self.random_state)
         return Population.new(X=np.asarray(X, dtype=float))
 

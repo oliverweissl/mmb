@@ -1,17 +1,4 @@
-"""Shared real-coded variation operators (every method uses these).
-
-* Crossover: simulated binary crossover (SBX, Deb and Agrawal 1995), pymoo's
-  :class:`~pymoo.operators.crossover.sbx.SBX` with eta = 15, prob = 0.9,
-  per-variable prob 0.5 (pymoo's NSGA-II / AGE-MOEA-II defaults).
-* Mutation: polynomial mutation (PM, Deb and Goyal 1996), eta = 20, applied
-  block-wise: each offspring first picks ONE modality block with a fair coin
-  (user decision 2026-11-28), then mutates each gene of that block with
-  probability 1 / len(block) (pymoo's 1 / n_var rule, applied inside the
-  block). With only one non-empty block (image-only or text-only runs) the
-  coin is skipped.
-
-See docs/SEARCH_REAL_CODED.md.
-"""
+"""Shared real-coded variation operators (every method uses these)."""
 from __future__ import annotations
 
 import numpy as np
@@ -33,17 +20,7 @@ def build_crossover(prob: float = DEFAULT_CROSSOVER_PROB, eta: float = DEFAULT_C
 
 
 class BlockPolynomialMutation(Mutation):
-    """Polynomial mutation restricted to one coin-flipped modality block.
-
-    :param space: genotype space (bounds and block slices).
-    :param eta: PM distribution index (larger -> smaller steps).
-    :param prob: per-offspring application probability.
-    :param prob_var: per-gene probability inside the chosen block; ``None``
-        = 1 / len(block).
-    :param at_least_once: force at least one mutated gene in the chosen
-        block, so that an applied mutation always changes the offspring.
-    :param image_prob: probability of choosing the image block (0.5: coin).
-    """
+    """Polynomial mutation restricted to one coin-flipped modality block."""
 
     def __init__(self, space: GenotypeSpace | None = None, eta: float = DEFAULT_MUTATION_ETA,
                  prob: float = DEFAULT_MUTATION_PROB, prob_var: float | None = None,
@@ -86,6 +63,5 @@ class BlockPolynomialMutation(Mutation):
 
 def build_mutation(space: GenotypeSpace | None = None, prob: float | None = None,
                    eta: float = DEFAULT_MUTATION_ETA) -> BlockPolynomialMutation:
-    """Shared block-wise PM. ``prob`` (config ``mutation.prob``) overrides
-    the per-gene probability inside the chosen block (default 1/len(block))."""
+    """Shared block-wise PM."""
     return BlockPolynomialMutation(space, eta=eta, prob_var=prob)

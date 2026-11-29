@@ -9,11 +9,7 @@ from .imagenet import ImageSample
 
 @runtime_checkable
 class DataSource(Protocol):
-    """Interface for image datasets that provide labelled categories.
-
-    Any data source (ImageNet, etc.) that can enumerate its labels
-    and load samples by category should satisfy this protocol.
-    """
+    """Interface for image datasets that provide labelled categories."""
 
     def labels(self) -> list[str]:
         """Return all available category labels."""

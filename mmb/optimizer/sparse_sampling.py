@@ -1,9 +1,4 @@
-"""Shared initial sampler of every method (real-coded genotype, 2026-11-28).
-
-:class:`MagnitudeStratifiedSampling` draws generation 0 sparse in MAGNITUDE: target magnitudes stratified from small
-to large, modes image-only / text-only / both cycled over the strata (docs/SEARCH_REAL_CODED.md). The integer
-samplers of the former rank-ladder genotype (sparse, sparse_multitier, score-guided, FPS) were removed.
-"""
+"""Shared initial sampler of every method (real-coded genotype, 2026-11-28)."""
 
 from __future__ import annotations
 
@@ -13,28 +8,7 @@ from pymoo.core.sampling import Sampling
 
 
 class MagnitudeStratifiedSampling(Sampling):
-    """Shared initial sampler for the real-coded genotype, sparse in magnitude.
-
-    Individual k of n gets a target magnitude from a stratified grid that is
-    dense at small magnitudes, ``r_k = r_min + (r_max - r_min) * ((k + U_k) / n) ** power``
-    (one draw per stratum, so small and large edits are both present from
-    generation 0). Its active blocks cycle over image-only, text-only and
-    both (one or two modes when a block is empty), so every mode spans the
-    whole magnitude range. Within an active block:
-
-    * image: c = r * sqrt(d) * v / ||v||, v ~ N(0, I), clipped to the box
-      (RMS(c) = r before clipping; clipping only lowers it);
-    * text: the magnitude gene t = r, the choice genes u ~ U[xl, xu).
-
-    Inactive blocks are zero in their magnitude genes (u is still drawn; it
-    has no effect while t = 0). Rows are shuffled. The sampler has its own
-    seeded RNG, so generation 0 is identical for every method at one seed.
-
-    :param space: genotype space; the optimizer binds it per seed if None.
-    :param r_min, r_max: magnitude range of the strata.
-    :param power: stratum spacing exponent (>1: denser at small magnitudes).
-    :param seed: RNG seed.
-    """
+    """Shared initial sampler for the real-coded genotype, sparse in magnitude."""
 
     def __init__(self, space=None, r_min: float = 0.02, r_max: float = 1.0,
                  power: float = 2.0, seed: int | None = None) -> None:
@@ -81,7 +55,6 @@ class MagnitudeStratifiedSampling(Sampling):
                     X[i, idx[mag]] = v
                 else:
                     X[i, idx[mag]] = r[i]
-        # choice genes (u): uniform everywhere
         choice = np.zeros(sp.n_var, bool)
         for _, s in sp.blocks:
             choice[s] = True
@@ -93,14 +66,12 @@ class MagnitudeStratifiedSampling(Sampling):
 
 
 def build_real_sampler(space=None, seed: int | None = None, **kwargs) -> MagnitudeStratifiedSampling:
-    """The shared initial sampler for every method (config: sampling.mode
-    'stratified_magnitude'; kwargs r_min, r_max, power)."""
+    """The shared initial sampler for every method (config"""
     return MagnitudeStratifiedSampling(space, seed=seed, **kwargs)
 
 
 def build_sampler_from_config(sampling_cfg, seed: int | None = None, **_: object) -> MagnitudeStratifiedSampling:
-    """Sampler for ``optimizer.sampling`` (mode ``stratified_magnitude``); the genotype space is bound per seed.
-    Extra keyword arguments (text_dim, codebook, ...) of the former multi-mode signature are ignored."""
+    """Sampler for ``optimizer.sampling`` (mode ``stratified_magnitude``); the genotype space is bound per seed."""
     if sampling_cfg.mode != "stratified_magnitude":
         raise ValueError(f"Unknown sampling mode {sampling_cfg.mode!r}; expected 'stratified_magnitude'")
     return MagnitudeStratifiedSampling(r_min=sampling_cfg.r_min, r_max=sampling_cfg.r_max,

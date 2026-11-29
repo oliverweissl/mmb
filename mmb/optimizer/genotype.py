@@ -1,28 +1,4 @@
-"""Real-coded genotype space shared by every search method.
-
-Contract (C2, 2026-11-28): the genotype is a float64 vector
-``[image block c in [-1, 1]^d_img | text block (t, u)]`` where
-``t in [0, 1]`` is the text edit magnitude and ``u in [0, 1)`` picks a
-candidate inside the distance band that ``t`` selects. The all-zero
-genotype is the unedited seed. The manipulator owns the decoding and the
-per-modality weights (w_img, w_txt); the optimizer only sees the box
-bounds, the two block slices and the manipulator's ``scale(g, lam)``
-(image c -> lam*c, text t -> lam*t, u unchanged).
-
-:class:`GenotypeSpace` is the optimizer-side view of that contract. Build it
-with :meth:`GenotypeSpace.contract` (synthetic tests, stub manipulators) or
-:meth:`GenotypeSpace.from_manipulator` (any object exposing ``xl``/``xu``
-or ``bounds``, ``image_slice``, ``text_slice`` and optionally ``scale``).
-
-Magnitudes (what MMBA minimises and the initial sampler stratifies):
-
-* image block: ``w_img * RMS(c)``, RMS(c) = ``||c||_2 / sqrt(d_img)``;
-* text block: ``w_txt * t`` (mean of the magnitude genes; ``u`` is a
-  choice, not a magnitude);
-* genotype: the L2 norm of the weighted block magnitudes (C2 decision
-  2026-11-28). w_img / w_txt are read from the manipulator (default 1.0);
-  the optimizer never applies them to the genes.
-"""
+"""Real-coded genotype space shared by every search method."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -45,20 +21,7 @@ def _as_slice(s) -> slice:
 
 @dataclass(frozen=True)
 class GenotypeSpace:
-    """Bounds, blocks and scale operation of the real-coded genotype.
-
-    :param xl: inclusive lower bound per gene.
-    :param xu: upper bound per gene (inclusive unless ``upper_open``).
-    :param image_slice: slice of the image block (may be empty).
-    :param text_slice: slice of the text block (may be empty).
-    :param magnitude_mask: genes that ``scale`` multiplies by lam (image c
-        and text t); other genes (text u) are left unchanged.
-    :param upper_open: genes whose upper bound is exclusive (text u); the
-        sanitiser keeps them strictly below ``xu``.
-    :param scale_fn: the manipulator's ``scale(g, lam)``; ``None`` uses
-        the contract definition through ``magnitude_mask``.
-    :param w_img, w_txt: per-modality weights of the block magnitudes.
-    """
+    """Bounds, blocks and scale operation of the real-coded genotype."""
 
     xl: NDArray[np.float64]
     xu: NDArray[np.float64]
@@ -70,7 +33,6 @@ class GenotypeSpace:
     w_img: float = 1.0
     w_txt: float = 1.0
 
-    # ------------------------------------------------------------ builders
     @classmethod
     def contract(cls, d_img: int, text: bool = True, w_img: float = 1.0,
                  w_txt: float = 1.0) -> "GenotypeSpace":
@@ -89,13 +51,7 @@ class GenotypeSpace:
 
     @classmethod
     def from_manipulator(cls, m) -> "GenotypeSpace":
-        """Read the contract from a manipulator (or any duck-typed stub).
-
-        Bounds come from ``m.xl``/``m.xu`` or ``m.bounds`` (``(xl, xu)`` or an
-        ``(n, 2)`` array). Text genes: the first is t (scaled), the rest
-        are choices (u, not scaled, upper bound exclusive), unless the
-        manipulator exposes ``magnitude_mask`` / ``upper_open``.
-        """
+        """Read the contract from a manipulator (or any duck-typed stub)."""
         if hasattr(m, "xl") and hasattr(m, "xu"):
             xl, xu = m.xl, m.xu
         else:
@@ -121,7 +77,6 @@ class GenotypeSpace:
                    getattr(m, "scale", None), float(getattr(m, "w_img", 1.0)),
                    float(getattr(m, "w_txt", 1.0)))
 
-    # ------------------------------------------------------------ properties
     @property
     def n_var(self) -> int:
         return len(self.xl)
@@ -141,7 +96,6 @@ class GenotypeSpace:
     def zero(self) -> NDArray[np.float64]:
         return np.zeros(self.n_var)
 
-    # ------------------------------------------------------------ operations
     def sanitize(self, x: NDArray) -> NDArray[np.float64]:
         """Clip to the box; open upper bounds stay strictly below xu."""
         x = np.clip(np.asarray(x, dtype=np.float64), self.xl, self.xu)

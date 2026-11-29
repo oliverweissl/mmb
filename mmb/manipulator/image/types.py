@@ -1,8 +1,4 @@
-"""Image data types kept after the 2026-11-28 trim: the VQGAN code grid used by the codec.
-
-(The discrete patch-swap types PatchStrategy / CandidateStrategy / PatchSelection / ManipulationContext were
-removed with the integer image operator; the continuous backend lives in latent.py.)
-"""
+"""Image data types kept after the 2026-11-28 trim"""
 
 from __future__ import annotations
 
@@ -15,18 +11,13 @@ from numpy.typing import NDArray
 
 @dataclass(frozen=True)
 class CodeGrid:
-    """A VQGAN-encoded image: a spatial grid of codebook indices.
-
-    Shape (H, W), typically (16, 16) for f16 downsampling of 256×256 input.
-    Each cell value ∈ [0, n_codes) indexes a codeword in the VQGAN codebook.
-    """
+    """A VQGAN-encoded image"""
 
     indices: NDArray[np.int64]  # (H, W), read-only after construction
 
     def __post_init__(self) -> None:
         if self.indices.ndim != 2:
             raise ValueError(f"Expected 2D array, got shape {self.indices.shape}")
-        # Defensive copy: break aliasing with caller's array
         owned = self.indices.copy()
         owned.flags.writeable = False
         object.__setattr__(self, "indices", owned)
