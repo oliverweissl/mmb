@@ -22,8 +22,6 @@ mmb-evolve = "mmb.runners.run_boundary_test:main"
 [tool.setuptools.packages.find]
 include = ["mmb*"]
 
-[tool.setuptools.package-data]
-"mmb.data" = ["*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

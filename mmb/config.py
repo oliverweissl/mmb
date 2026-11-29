@@ -30,23 +30,6 @@ class SUTConfig:
     batched_scoring: bool = False
 
 
-@dataclass(frozen=True)
-class AbstractionConfig:
-    """Taxonomy levels for the combinatorial cell expansion (used by scripts/build_cells.py)."""
-
-    levels_anchor: tuple[int, ...] = (0, 1, 2)
-    levels_target: tuple[int, ...] = (0, 1, 2)
-    apply_disjointness: bool = True
-    directions: str = "both"
-
-    def __post_init__(self) -> None:
-        for lvl in (*self.levels_anchor, *self.levels_target):
-            if lvl not in (-1, 0, 1, 2):
-                raise ValueError(f"abstraction levels must be in (-1, 0, 1, 2); got {lvl}")
-        if self.directions not in ("both", "forward", "reverse"):
-            raise ValueError(f"directions must be 'both' | 'forward' | 'reverse'; got {self.directions!r}")
-
-
 SLOT_PLACEHOLDER: str = "{slot}"
 
 
@@ -231,7 +214,7 @@ def apply_modality(exp: ExperimentConfig) -> ExperimentConfig:
 
 
 __all__ = [
-    "AbstractionConfig", "CrossoverConfig", "DEFAULT_ANSWER_FORMAT", "DEFAULT_PROMPT_TEMPLATE",
+    "CrossoverConfig", "DEFAULT_ANSWER_FORMAT", "DEFAULT_PROMPT_TEMPLATE",
     "ExperimentConfig", "ImageConfig", "MMBAConfig", "MutationConfig", "OptimizerConfig", "SLOT_PLACEHOLDER",
     "SamplingConfig", "SeedConfig", "SeedTriple", "SlotItem", "SlotItemsConfig", "SUTConfig", "TextConfig",
     "apply_modality", "resolve_categories",
