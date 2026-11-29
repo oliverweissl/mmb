@@ -43,7 +43,7 @@ from mmb.objectives import (
     build_criteria,
 )
 from mmb.optimizer.real_pymoo_optimizer import RealPymooOptimizer
-from mmb.sut import VLMSUT, preflight_cost_check
+from mmb.sut import VLMSUT
 
 logging.basicConfig(
     level=logging.WARNING,
@@ -110,7 +110,6 @@ def _warm_up_numba() -> None:
 
 def run_experiment(
     cfg: dict,
-    preflight: bool = False,
     *,
     resume: bool = False,
     clean_partials: bool = False,
@@ -126,8 +125,6 @@ def run_experiment(
     (:mod:`mmb.distlock`).
 
     :param cfg: Raw YAML config dict.
-    :param preflight: If True, run a SUT cost-check measurement on the
-        first seed before the main loop starts.
     :param resume: Skip seeds whose ``<save_dir>/<name>_seed_<idx>_<ts>/
         stats.json`` already exists; run only the unfinished complement,
         sanity-checked against the regenerated pool.
@@ -197,12 +194,6 @@ def run_experiment(
 
     logger.info(f"{len(seeds)} seed(s), {exp.generations} gen x {exp.pop_size} pop")
 
-    if preflight:
-        _run_preflight(
-            exp, components.sut, components.image_manip,
-            components.text_manip, seeds,
-        )
-
     tester = _build_tester(
         exp, components.sut, components.image_manip, components.text_manip,
         CriterionCollection(*[c() for c in crit_types]),
@@ -253,46 +244,6 @@ def _build_tester(
     )
 
 
-def _run_preflight(
-    exp: ExperimentConfig,
-    sut: VLMSUT,
-    image_manip: ImageBackend,
-    text_manip: CompositeTextManipulator,
-    seeds,
-) -> None:
-    """Run preflight cost check using a temporary single-thread bundle."""
-    indexed = apply_seed_filter(list(seeds), exp.seeds.filter_indices)
-    if not indexed:
-        logger.warning("Preflight: no seeds after filter — skipping.")
-        return
-    n_seeds_run = len(indexed)
-    first_seed = indexed[0][1]
-    pair = (first_seed.class_a, first_seed.class_b)
-    # Mirror the tester's scoring scope so the measured per-call cost
-    # matches the real loop (slot_items scores its per-seed candidate list).
-    seed_candidates = effective_candidates(first_seed)
-    if seed_candidates is not None:
-        scored_categories: tuple[str, ...] = seed_candidates
-        answer_categories: tuple[str, ...] = seed_candidates
-    else:
-        scored_categories = pair
-        answer_categories = pair
-    answer_suffix = exp.answer_format.format(
-        categories=", ".join(answer_categories),
-    )
-    total_calls = exp.generations * exp.pop_size * n_seeds_run
-    preflight_cost_check(
-        sut=sut,
-        manipulator=VLMManipulator(image_manip, text_manip),
-        seed=first_seed,
-        prompt_template=exp.prompt_template,
-        answer_suffix=answer_suffix,
-        categories=scored_categories,
-        total_calls_projected=total_calls,
-        n_samples=20,
-    )
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Run a VLM boundary test from a YAML config.",
@@ -316,16 +267,6 @@ def main() -> None:
             "initial population and GA operator stream reproducible — pass "
             "the SAME seed to two runs (e.g. raw vs PMI) so scoring is the "
             "only difference. Omit to keep the config value / unseeded."
-        ),
-    )
-    parser.add_argument(
-        "--preflight", action="store_true",
-        help=(
-            "Measure per-SUT-call wall time on 20 representative calls "
-            "before the main loop, and print a total-runtime projection. "
-            "Use on new hardware or after config changes that alter "
-            "scoring cost (e.g. score_full_categories). Does NOT abort "
-            "— Ctrl-C the run if the projection is unacceptable."
         ),
     )
     parser.add_argument(
@@ -366,7 +307,6 @@ def main() -> None:
 
     run_experiment(
         cfg,
-        preflight=args.preflight,
         resume=args.resume,
         clean_partials=args.clean_partials,
         plan_only=args.plan_only,
