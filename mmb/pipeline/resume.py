@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from mmb.config import SeedTriple
+    from mmb.pipeline.config import SeedTriple
 
 logger = logging.getLogger(__name__)
 

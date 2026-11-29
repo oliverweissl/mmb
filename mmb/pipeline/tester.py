@@ -18,18 +18,14 @@ from torch import Tensor
 from tqdm import tqdm
 
 from mmb import distlock
-from mmb.common import (
-    apply_seed_filter,
-    build_context_meta,
-    seed_target_class,
-)
-from mmb.common.artifacts import EVOLUTIONARY_SCHEMA_VERSION, ParquetBuffer
-from mmb.manipulator.vlm_manipulator import VLMManipulator
-from mmb.objectives import CriterionCollection
-from mmb.optimizer.real_pymoo_optimizer import RealPymooOptimizer
-from mmb.optimizer.sparse_sampling import build_sampler_from_config
+from mmb.pipeline.seed_context import apply_seed_filter, build_context_meta, seed_target_class
+from mmb.pipeline.artifacts import EVOLUTIONARY_SCHEMA_VERSION, ParquetBuffer
+from mmb.manipulators.vlm_manipulator import VLMManipulator
+from mmb.core import CriterionCollection
+from mmb.optimizers.real_pymoo_optimizer import RealPymooOptimizer
+from mmb.optimizers.sparse_sampling import build_sampler_from_config
 
-from mmb.config import ExperimentConfig, SeedTriple
+from mmb.pipeline.config import ExperimentConfig, SeedTriple
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +111,7 @@ def _genotype_meta(manipulator) -> dict[str, Any]:
     try:
         if getattr(manipulator, "is_continuous", True) is False:
             raise ValueError("integer sub-manipulators")
-        from mmb.optimizer.genotype import GenotypeSpace
+        from mmb.optimizers.genotype import GenotypeSpace
         sp = GenotypeSpace.from_manipulator(manipulator)
         if sp.n_var == 0 or len(sp.xu) != sp.n_var:
             raise ValueError("no real-coded genotype")

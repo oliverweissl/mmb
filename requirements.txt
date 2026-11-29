@@ -1,0 +1,27 @@
+# Python 3.12; CUDA wheels: pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu128
+torch
+torchvision
+transformers
+accelerate
+pymoo==0.6.1.6
+numba
+dacite
+pyyaml
+datasets
+numpy
+pandas
+pillow
+tqdm
+scipy
+pyarrow
+rich
+spacy
+gensim
+# analysis/
+statsmodels
+matplotlib
+scikit-learn
+scikit-image
+lpips
+sentence-transformers
+open_clip_torch

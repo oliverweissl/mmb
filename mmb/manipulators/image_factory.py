@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from mmb.manipulator.image.config import ImageConfig
-from mmb.manipulator.image.latent import LatentImageManipulator
-from mmb.manipulator.image_backend import ImageBackend
+from mmb.manipulators.image.config import ImageConfig
+from mmb.manipulators.image.latent import LatentImageManipulator
+from mmb.manipulators.image_backend import ImageBackend
 
 
 def build_image_backend(*, image_config: ImageConfig, device: str, **_: object) -> ImageBackend:

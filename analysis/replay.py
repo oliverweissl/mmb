@@ -16,7 +16,7 @@ META = ("exp_id", "task", "sut", "arm", "rng_seed")
 
 def load_scorer(sut: str, device: str = "cuda"):
     """The SUT's scorer as the runner builds it (hub kernels off except for Ministral)."""
-    from mmb.runners.run_boundary_test import _disable_hub_kernels, _warm_up_numba
+    from run import _disable_hub_kernels, _warm_up_numba
     from mmb.sut.scorer import create_scorer
     _warm_up_numba()
     if sut != "ministral":

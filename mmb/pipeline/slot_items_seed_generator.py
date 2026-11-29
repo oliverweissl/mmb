@@ -7,7 +7,7 @@ from typing import Any, Sequence
 
 from PIL import Image
 
-from mmb.config import SLOT_PLACEHOLDER, ExperimentConfig, SeedTriple, SlotItem
+from mmb.pipeline.config import SLOT_PLACEHOLDER, ExperimentConfig, SeedTriple, SlotItem
 
 logger = logging.getLogger(__name__)
 

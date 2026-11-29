@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 logger = logging.getLogger(__name__)
 POOL = str(Path(__file__).with_name("question_pool.json"))
 DEFAULT_N_BANDS = 20
-PROFILES = ("question_pool_only", "noop")    # noop: no text genes (set by mmb/config.py for modality image_only)
+PROFILES = ("question_pool_only", "noop")    # noop: no text genes (set by mmb/pipeline/config.py for modality image_only)
 
 
 @dataclass(frozen=True)

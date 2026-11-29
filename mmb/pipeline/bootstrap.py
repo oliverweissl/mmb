@@ -27,10 +27,10 @@ def init_shared_components(
     data_source: "ImageNetCache",  # noqa: F821
 ) -> SharedComponents:
     """Parallel load text manipulator, image manipulator, and SUT."""
-    from mmb.manipulator.image_backend import ImageBackend
-    from mmb.manipulator.image_factory import build_image_backend
-    from mmb.manipulator.text import TextManipulator
-    from mmb.sut import VLMSUT
+    from mmb.manipulators.image_backend import ImageBackend
+    from mmb.manipulators.image_factory import build_image_backend
+    from mmb.manipulators.text import TextManipulator
+    from mmb.sut.vlm_sut import VLMSUT
 
     pool = ThreadPoolExecutor(max_workers=3)
 

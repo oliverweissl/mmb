@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Iterable, Sequence
 
-from mmb.config import SeedTriple
-from mmb.manipulator.vlm_manipulator import VLMManipulator
+from mmb.pipeline.config import SeedTriple
+from mmb.manipulators.vlm_manipulator import VLMManipulator
 
 logger = logging.getLogger(__name__)
 

@@ -13,7 +13,7 @@ from PIL import Image
 
 from analysis.collect import _load_config, resolve_meta
 from analysis.crossing_files import first_crossing, minimal_crossing
-from mmb.validity.proxies import ProxyModels, image_proxies, text_proxies, word_edit_distance
+from analysis.validity.proxies import ProxyModels, image_proxies, text_proxies, word_edit_distance
 
 logger = logging.getLogger(__name__)
 
@@ -53,8 +53,8 @@ _RECON_CACHE: dict[str, Image.Image] = {}
 def _codec():
     global _CODEC
     if _CODEC is None:
-        from mmb.manipulator.image.codec import VQGANCodec
-        from mmb.manipulator.image.loading import load_vqgan
+        from mmb.manipulators.image.codec import VQGANCodec
+        from mmb.manipulators.image.loading import load_vqgan
         _CODEC = VQGANCodec(load_vqgan("f8-16384"), device="cpu")
     return _CODEC
 

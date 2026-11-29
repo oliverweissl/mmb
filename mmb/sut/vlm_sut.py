@@ -8,7 +8,7 @@ import torch
 from PIL import Image
 from torch import Tensor
 
-from mmb.config import ExperimentConfig
+from mmb.pipeline.config import ExperimentConfig
 from mmb.core import SUT
 
 from .scorer import create_scorer

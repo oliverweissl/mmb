@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from mmb.manipulator.image.config import ImageConfig
-from mmb.manipulator.text import TextConfig
+from mmb.manipulators.image.config import ImageConfig
+from mmb.manipulators.text import TextConfig
 
 if TYPE_CHECKING:
     from PIL import Image

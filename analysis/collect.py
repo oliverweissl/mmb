@@ -41,7 +41,7 @@ CONFIG_FILENAMES = (
     "resolved_config.json", "resolved_config.yaml", "run_config.json", "run_config.yaml",
 )
 META_KEYS = ("exp_id", "arm", "task", "sut", "cell_id", "rng_seed")
-POOL_PATH = Path(__file__).resolve().parents[1] / "mmb" / "manipulator" / "question_pool.json"
+POOL_PATH = Path(__file__).resolve().parents[1] / "mmb" / "manipulators" / "question_pool.json"
 
 
 def evaluate_trace(
@@ -304,7 +304,7 @@ def modality_of(mag_image: float, text_changed: bool | None) -> str | None:
 
 
 def block_magnitudes(genotype, stats: dict[str, Any]) -> tuple[float, float] | None:
-    """(mag_image, mag_text) of a real genotype as in mmb.optimizer.genotype"""
+    """(mag_image, mag_text) of a real genotype as in mmb.optimizers.genotype"""
     if genotype is None or not stats.get("image_slice") or not stats.get("text_slice"):
         return None
     g = np.asarray(genotype, dtype=float)

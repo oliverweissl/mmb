@@ -1,6 +1,6 @@
 # MMBA: Multi-Modal Boundary Analyzer for vision-language models
 
-MMBA (package `mmb`) finds the inputs at which a vision-language model changes its answer. One real-valued genotype edits the image (a smooth field on the VQGAN latent, weight `w_img`) and the question (a choice from a validated pool of rephrased questions, `mmb/manipulator/question_pool.json`, weight `w_txt`). Every input is scored by the teacher-forced log-likelihood of each candidate answer. MMBA searches for a crossing and shrinks it to an ON/OFF boundary pair.
+MMBA finds the inputs at which a vision-language model changes its answer. One real-valued genotype edits the image (a smooth field on the VQGAN latent, weight `w_img`) and the question (a choice from a validated pool of rephrased questions, `mmb/manipulators/question_pool.json`, weight `w_txt`). Every input is scored by the teacher-forced log-likelihood of each candidate answer. MMBA searches for a crossing and shrinks it to an ON/OFF boundary pair.
 
 ## Install
 
@@ -8,7 +8,7 @@ Python 3.12 and a CUDA GPU for real models.
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install -e . --extra-index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu128
 python -m spacy download en_core_web_sm
 ```
 
@@ -21,13 +21,17 @@ Nothing is redistributed. Images go under `~/data`:
 
 ## Run
 
-The experimental setup (configs, seed inputs, queue) is being rebuilt. One run: `mmb-evolve <config.yaml> --device cuda`. Analysis: `python -m analysis.collect <runs_root> --out <csv>`, then `analysis.stats`, `analysis.plots`, `analysis.export`.
+The experimental setup (configs, seed inputs, queue) is being rebuilt. One run: `python run.py <config.yaml> --device cuda`. Analysis: `python -m analysis.collect <runs_root> --out <csv>`, then `analysis.stats`, `analysis.plots`, `analysis.export`.
 
 A run writes `runs/<exp>/<task>/<sut>/<arm>/s<seed>/<run>/`: `trace.parquet` (one row per model call), `stats.json`, `min_cross.*`, `first_cross.*` and `boundary_pair.json`.
 
 ## Layout
 
-`mmb/evolutionary` tester; `mmb/optimizer` MMBA and baselines; `mmb/manipulator` image and text blocks; `mmb/sut` VLM scorers; `mmb/validity`; `analysis/` collection, statistics and paper export.
+Replication package, not a library; run everything from the repository root.
+
+- `run.py`: one test-input generation run from a YAML config.
+- `mmb/`: the test-input generation pipeline only: `manipulators/` (image and text blocks), `sut/` (VLM scorers), `optimizers/` (MMBA and baselines), `objectives/`, `pipeline/` (config, seeds, tester loop, trace writer, resume), `core.py` (interfaces).
+- `analysis/`: everything after generation: collection, statistics, figures, paper export, validity proxies.
 
 ## Licences
 

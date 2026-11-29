@@ -15,26 +15,20 @@ import dacite
 import numpy as np
 import yaml
 
-from mmb.common import (
-    apply_seed_filter,
-    compute_resume_filter,
-    default_seed_probe,
-    init_shared_components,
-    prepare_pipeline_seeds,
-)
-from mmb.config import ExperimentConfig, apply_modality, resolve_categories
-from mmb.data import ImageNetCache
-from mmb.evolutionary import VLMBoundaryTester
-from mmb.evolutionary.vlm_boundary_tester import effective_candidates
-from mmb.manipulator.image_backend import ImageBackend
-from mmb.manipulator.text import TextManipulator
-from mmb.manipulator.vlm_manipulator import VLMManipulator
-from mmb.objectives import (
-    CriterionCollection,
-    build_criteria,
-)
-from mmb.optimizer.real_pymoo_optimizer import RealPymooOptimizer
-from mmb.sut import VLMSUT
+from mmb.pipeline.seed_context import apply_seed_filter
+from mmb.pipeline.resume import compute_resume_filter, default_seed_probe
+from mmb.pipeline.bootstrap import init_shared_components, prepare_pipeline_seeds
+from mmb.pipeline.config import ExperimentConfig, apply_modality, resolve_categories
+from mmb.pipeline.imagenet import ImageNetCache
+from mmb.pipeline.tester import VLMBoundaryTester
+from mmb.pipeline.tester import effective_candidates
+from mmb.manipulators.image_backend import ImageBackend
+from mmb.manipulators.text import TextManipulator
+from mmb.manipulators.vlm_manipulator import VLMManipulator
+from mmb.core import CriterionCollection
+from mmb.objectives.criteria import build_criteria
+from mmb.optimizers.real_pymoo_optimizer import RealPymooOptimizer
+from mmb.sut.vlm_sut import VLMSUT
 
 logging.basicConfig(
     level=logging.WARNING,
@@ -72,7 +66,8 @@ def _disable_hub_kernels() -> None:
 
 def _warm_up_numba() -> None:
     """Compile pymoo's numba (llvmlite) helpers before any SUT is loaded."""
-    from mmb.optimizer import GenotypeSpace, RealPymooOptimizer
+    from mmb.optimizers.genotype import GenotypeSpace
+    from mmb.optimizers.real_pymoo_optimizer import RealPymooOptimizer
 
     rng = np.random.default_rng(0)
     for n_obj in (3, 2):
@@ -162,11 +157,11 @@ def _build_tester(
 ) -> VLMBoundaryTester:
     """Wire one tester bundle. Caller owns the shared models."""
     if exp.optimizer.algorithm == "deepjanus":
-        from mmb.optimizer.deepjanus import DeepJanusOptimizer
+        from mmb.optimizers.deepjanus import DeepJanusOptimizer
         opt_cls, alg = DeepJanusOptimizer, "nsga2"
     elif exp.optimizer.algorithm in ("mmba", "mmba_unguided"):
         from functools import partial
-        from mmb.optimizer.mmba import MMBAOptimizer
+        from mmb.optimizers.mmba import MMBAOptimizer
         opt_cls = partial(MMBAOptimizer, guided=exp.optimizer.algorithm == "mmba",
                           eps=exp.optimizer.mmba.eps, tau=exp.optimizer.mmba.tau)
         alg = "random"
