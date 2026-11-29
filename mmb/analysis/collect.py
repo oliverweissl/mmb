@@ -1,36 +1,4 @@
-"""Collect one CSV row per run (continuous genotype, 2026-11-28).
-
-Usage::
-
-    python -m mmb.analysis.collect <runs_root> --out results/<exp>.csv [--exp-id E] [--default arm=a0_directed]
-
-A run directory is any directory under ``runs_root`` that holds a ``trace.parquet`` (written by
-:class:`mmb.evolutionary.vlm_boundary_tester.VLMBoundaryTester`).
-
-Definitions
------------
-* ``g = logprobs[class_a] - logprobs[class_b]`` per evaluation (pair positions ``stats["target_classes"]``).
-  Anchor sign: sign of ``stats["anchor_g"]`` (reference evaluation outside the budget); fallbacks: the first
-  all-zero genotype, then class_a.
-* Budget: ``run_meta.eval_budget`` (else generations x pop_size). Every trace-based metric uses only the first
-  ``budget`` evaluations (evaluation order = generation-major, then individual).
-* A run *crosses* if some in-budget evaluation has ``sign(g) * anchor_sign < 0``. ``first_cross_eval`` is the
-  1-based position of the first such evaluation, censored at the budget.
-* Smallest crossing (``min_cross.json``, written by the tester): the in-budget crossing of smallest weighted
-  magnitude. Columns ``magnitude, mag_image, mag_text`` (weighted block magnitudes), ``min_eval_idx``,
-  ``min_confirmed`` (re-scored on the canonical path). Budget-bound: they are NaN unless ``within_budget``.
-  ``min_text_changed``: the rendered question differs from the original; ``min_text_d``: its MiniLM distance
-  from the question pool (configs/text/question_pool.json; 0 = original). ``min_modality``: image (image
-  edited, question unchanged), text (question changed, no image edit), joint, or none.
-* Boundary pair (``boundary_pair.json``): ``bp_source`` (own_phase2 | posthoc_bisection | none), ``bp_gap``,
-  ``bp_lam_on/off``, ``bp_kind`` (text_step | continuous), ``bp_text_differs``, per side g / magnitude /
-  mag_image / mag_text / text, and ``nb_extra_calls`` (canonical calls outside the budget).
-* ``floor_nats = min |g|`` over in-budget evaluations, ``reached_band = floor_nats <= epsilon``; ``label_flip``:
-  the argmax over all scored candidates differs from the anchor's in some in-budget evaluation.
-
-Run metadata (``exp_id, arm, task, sut, cell_id, rng_seed``) comes from ``stats.json`` (run_meta) and the config
-snapshot, never from the directory name; see :func:`resolve_meta`.
-"""
+"""Collect one CSV row per run (continuous genotype, 2026-11-28)."""
 from __future__ import annotations
 
 import argparse
@@ -48,8 +16,6 @@ logger = logging.getLogger(__name__)
 EPSILON = 1e-2
 
 
-#: Per-row magnitude diagnostics of the trace (every arm): RMS pixel difference to the origin and the SUT text-embedding
-#: cosine distance to the original question, read at the first crossing.
 DIAG_COLUMNS = ("diag_img_rms", "diag_txt_cosdist")
 
 ID_COLUMNS = ["exp_id", "arm", "task", "sut", "cell_id", "rng_seed", "seed_idx", "algorithm", "w_img", "w_txt"]
@@ -78,11 +44,6 @@ META_KEYS = ("exp_id", "arm", "task", "sut", "cell_id", "rng_seed")
 POOL_PATH = Path(__file__).resolve().parents[2] / "configs" / "text" / "question_pool.json"
 
 
-# ---------------------------------------------------------------------------
-# Pure helpers (unit-tested)
-# ---------------------------------------------------------------------------
-
-
 def evaluate_trace(
     logprobs: np.ndarray,
     generation: np.ndarray,
@@ -94,18 +55,7 @@ def evaluate_trace(
     cache_hit: np.ndarray | None = None,
     epsilon: float = EPSILON,
 ) -> dict[str, Any]:
-    """Crossing statistics of one run from rows already in evaluation order.
-
-    :param logprobs: ``(n_evals, n_candidates)`` array, one row per evaluation, in evaluation
-        order (generation-major, then individual).
-    :param generation: ``(n_evals,)`` generation of every row.
-    :param target_classes: positions of (class_a, class_b) inside the scored candidates.
-    :param anchor_row: index of the unmodified-seed evaluation, if the trace has one.
-    :param anchor_g: pair contrast of the explicit anchor reference evaluation (``stats["anchor_g"]``);
-        preferred over ``anchor_row`` when both exist.
-    :param anchor_argmax: position of the anchor's argmax among the scored candidates (reference eval).
-    :param cache_hit: optional boolean array, used for ``first_cross_eval_nocache``.
-    """
+    """Crossing statistics of one run from rows already in evaluation order."""
     lp = np.asarray(logprobs, dtype=float)
     gen = np.asarray(generation)
     ia, ib = target_classes
@@ -138,7 +88,6 @@ def evaluate_trace(
         "crossed_at_gen0": bool(crossing[gen == 0].any()),
         "label_flip": bool(flips.any()),
         "floor_nats": float(np.nanmin(np.abs(g))) if len(g) and not np.all(np.isnan(g)) else float("nan"),
-        # closest approach: min over the run of sign(g0) g / |g0| (1 = anchor, 0 = border, < 0 = crossed)
         "closest": (float(np.nanmin(anchor_sign * g) / abs(anchor_g_val))
                     if source != "assumed_class_a" and anchor_g_val != 0 and len(g) and not np.all(np.isnan(g))
                     else float("nan")),
@@ -163,8 +112,6 @@ def evaluate_trace(
             if fresh_cross.any():
                 j = int(np.argmax(fresh_cross))
                 out["first_cross_eval_nocache"] = int(fresh[: j + 1].sum())
-            # else: every crossing was a cache hit, which needs an earlier identical evaluation that
-            # crossed too; cannot happen, left as None.
     return out
 
 
@@ -241,12 +188,7 @@ def derive_sut(stats: dict[str, Any], cfg: dict[str, Any]) -> str | None:
 
 
 def derive_cell_id(stats: dict[str, Any]) -> str:
-    """Identifier of the (cell, anchor photograph) unit a run belongs to.
-
-    Roster runs: ``<anchor>|<target>|La<l>-Lt<l>|p<seed_idx_in_class>`` from ``seed_metadata``
-    (concrete classes, abstraction levels and the photograph index within the anchor class), so
-    that arms run on the same cell *and* photograph match. Otherwise ``<class_a>|<class_b>|i<seed_idx>``.
-    """
+    """Identifier of the (cell, anchor photograph) unit a run belongs to."""
     meta = stats.get("seed_metadata") or {}
     if meta.get("cell_key"):                       # cells/*_cells.yaml: shared by every arm and SUT
         return str(meta["cell_key"])
@@ -266,10 +208,7 @@ def resolve_meta(
     cfg: dict[str, Any],
     defaults: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run metadata. Priority: explicit stats keys > stats["run_meta"] > config > derived > defaults.
-
-    ``defaults`` (CLI ``--default k=v``) fill only what is still missing.
-    """
+    """Run metadata."""
     defaults = defaults or {}
     explicit = dict(stats.get("run_meta") or {})
     rm_cfg = cfg_from_run_meta(explicit)
@@ -297,11 +236,6 @@ def resolve_meta(
             out[key] = defaults[key]
         out.setdefault(key, None)
     return out
-
-
-# ---------------------------------------------------------------------------
-# Run loading
-# ---------------------------------------------------------------------------
 
 
 def find_runs(runs_root: Path) -> list[Path]:
@@ -370,8 +304,7 @@ def modality_of(mag_image: float, text_changed: bool | None) -> str | None:
 
 
 def block_magnitudes(genotype, stats: dict[str, Any]) -> tuple[float, float] | None:
-    """(mag_image, mag_text) of a real genotype as in mmb.optimizer.genotype: w_img * RMS(c) and w_txt * t (the text
-    block's magnitude gene is its first gene; u is a choice). None when the stats lack the block slices."""
+    """(mag_image, mag_text) of a real genotype as in mmb.optimizer.genotype"""
     if genotype is None or not stats.get("image_slice") or not stats.get("text_slice"):
         return None
     g = np.asarray(genotype, dtype=float)
@@ -384,8 +317,7 @@ def block_magnitudes(genotype, stats: dict[str, Any]) -> tuple[float, float] | N
 
 def min_cross_columns(mc: dict[str, Any] | None, question: str | None, pool_path: Path | None = None,
                       stats: dict[str, Any] | None = None) -> dict[str, Any]:
-    """MIN_COLUMNS from a min_cross.json dict (budget-bound: magnitudes NaN unless within_budget). Block magnitudes
-    missing from the file (tester branch without a confirmed crossing) are recomputed from the genotype."""
+    """MIN_COLUMNS from a min_cross.json dict (budget-bound"""
     nan = float("nan")
     out: dict[str, Any] = {c: None for c in MIN_COLUMNS}
     out.update(min_found=mc is not None, magnitude=nan, mag_image=nan, mag_text=nan, min_text_d=nan)
@@ -490,7 +422,6 @@ def load_run(
         "algorithm": rm.get("algorithm") or _dig(cfg, "optimizer", "algorithm"),
         "w_img": stats.get("w_img"), "w_txt": stats.get("w_txt"),
         "budget": budget, "evals_total": n_evals, "evals_in_budget": len(dfb),
-        # complete = all configured generations are in the trace, or the run stopped early on purpose
         "complete": bool((gens and len(df) and int(df["generation"].max()) + 1 >= int(gens))
                          or "early_stop" in stats or (not gens and n_evals > 0)),
         "anchor_source": res["anchor_source"],

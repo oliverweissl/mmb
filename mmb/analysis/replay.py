@@ -1,14 +1,4 @@
-"""Replays of stored crossings on the canonical scoring path (transfer, greedy agreement, modality swap).
-
-A run stores the renderings of its genotypes losslessly: anchor_recon.png (the all-zero genotype = the unedited input
-as the SUT sees it), min_cross.png/.json (the smallest in-budget crossing; json: text, full_prompt = text + answer
-suffix, g, genotype), first_cross.*, min_cross_neighbour.* (the OFF side of the boundary pair). Replaying these files
-is replaying the genotypes through the manipulator, without rebuilding the image backend per run.
-
-Scoring is the tester's canonical path (VLMBoundaryTester._canonical_g -> VLMSUT.process_input): ONE input per call,
-full-sequence teacher forcing, scorer.score_categories_tensor(image, prompt, categories). g = logp[class_a] - logp[class_b]
-with the run's target_classes; an input crosses when sign(g) differs from the anchor's.
-"""
+"""Replays of stored crossings on the canonical scoring path (transfer, greedy agreement, modality swap)."""
 from __future__ import annotations
 
 import json
@@ -18,10 +8,8 @@ from typing import Iterable
 import numpy as np
 from PIL import Image
 
-#: SUTs of the study (LLaVA is not in it): name -> (model id, NF4 weight-only)
 SUT_IDS = {"qwen": ("Qwen/Qwen3.5-4B", False), "internvl": ("OpenGVLab/InternVL3_5-4B-HF", False),
            "ministral": ("mistralai/Ministral-3-3B-Instruct-2512", False)}
-#: crossing views: file stem of the stored crossing
 VIEWS = {"min": "min_cross", "first": "first_cross"}
 META = ("exp_id", "task", "sut", "arm", "rng_seed")
 

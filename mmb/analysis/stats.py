@@ -1,29 +1,4 @@
-"""Statistics and LaTeX tables for the comparison of search arms.
-
-Usage::
-
-    python -m mmb.analysis.stats results/e1.csv [more.csv ...] --ref a0_directed \\
-        --out results/tables [--budgets 50,100,250,500,1000,1500]
-
-Input: CSVs written by :mod:`mmb.analysis.collect` (one row per run). Output (in ``--out``):
-``summary.csv/.tex``, ``curve.csv``, ``curve_budgets.tex``, ``paired.csv/.tex``.
-
-Method
-------
-* Shares: Wilson 95% CI. Curve bands and medians: percentile bootstrap, 10,000 resamples, seed 42,
-  resampling runs (or whole clusters if a cluster column is given).
-* Every metric is budget-bound (collect.py uses in-budget evaluations only; the smallest crossing's magnitude is
-  NaN unless it was found within the budget).
-* Paired comparison of every arm against the reference arm on matched ``(cell_id, rng_seed)``:
-  exact McNemar test for ``crossed`` (two-sided binomial test on the discordant pairs);
-  Wilcoxon signed-rank for ``first_cross_eval`` (censored at the budget), for ``log10(magnitude)`` of the
-  smallest crossing (pairs where both arms crossed within the budget) and for
-  ``log10(floor_nats)`` (log scale: floors span decades, and signed-rank tests depend on the
-  scale through the ranks of the differences). Effect size: matched-pairs rank-biserial
-  correlation r = (W+ - W-) / (W+ + W-) over the non-zero differences, sign = arm minus reference,
-  so for ``first_cross_eval`` and ``floor`` a negative r means the arm is better.
-  Holm correction across arms within each metric.
-"""
+"""Statistics and LaTeX tables for the comparison of search arms."""
 from __future__ import annotations
 
 import argparse
@@ -49,22 +24,12 @@ BOOL_COLUMNS = ("crossed", "crossed_at_gen0", "label_flip", "reached_band", "com
 PAIR_SOURCES = ("own_phase2", "posthoc_bisection")
 
 
-# ---------------------------------------------------------------------------
-# Loading
-# ---------------------------------------------------------------------------
-
-
 def load_results(paths: Sequence[Path | str]) -> pd.DataFrame:
     df = pd.concat([pd.read_csv(p) for p in paths], ignore_index=True)
     for c in BOOL_COLUMNS:
         if c in df:
             df[c] = df[c].astype(str).str.lower().isin(("true", "1", "1.0"))
     return df
-
-
-# ---------------------------------------------------------------------------
-# Intervals
-# ---------------------------------------------------------------------------
 
 
 def wilson(k: int, n: int, z: float = 1.959964) -> tuple[float, float]:
@@ -97,7 +62,6 @@ def _boot_indices(n: int, n_boot: int, rng: np.random.Generator, clusters: np.nd
                 pick = rng.integers(0, len(uniq), size=len(uniq))
                 out.append(np.concatenate([members[i] for i in pick]))
             width = max(len(o) for o in out)
-            # clusters can differ in size; pad by repeating (keeps the resample size ~constant)
             out = [np.resize(o, width) for o in out]
             yield np.vstack(out)
             done += m
@@ -140,11 +104,6 @@ def curve_with_bands(
     return pd.DataFrame(rows)
 
 
-# ---------------------------------------------------------------------------
-# Per-arm summary
-# ---------------------------------------------------------------------------
-
-
 def arm_summary(df: pd.DataFrame, n_boot: int = N_BOOT) -> pd.DataFrame:
     rows = []
     for arm, g in df.groupby("arm", sort=True):
@@ -176,11 +135,6 @@ def arm_summary(df: pd.DataFrame, n_boot: int = N_BOOT) -> pd.DataFrame:
             median_nb_extra_calls=float(g["nb_extra_calls"].astype(float).median()) if "nb_extra_calls" in g else float("nan"),
         ))
     return pd.DataFrame(rows)
-
-
-# ---------------------------------------------------------------------------
-# Paired tests
-# ---------------------------------------------------------------------------
 
 
 def holm(pvals: Sequence[float]) -> np.ndarray:
@@ -288,11 +242,6 @@ def paired_vs_reference(df: pd.DataFrame, ref_arm: str, arms: Sequence[str] | No
     return out
 
 
-# ---------------------------------------------------------------------------
-# LaTeX
-# ---------------------------------------------------------------------------
-
-
 ARM_LABELS = {"a0": "MMBA", "a5": "MIMICRY-style", "a9": "DeepJanus-style", "a6": "Text-only", "a7": "Image-only",
               "x1": "w/o guidance"}
 
@@ -368,8 +317,7 @@ def budgets_tex(curve: pd.DataFrame, budgets: Sequence[int]) -> str:
 
 
 def paired_tex(p: pd.DataFrame) -> str:
-    """One effect size per comparison with its magnitude bullet and dagger (explained once in the text): the
-    difference in percentage points for the crossing rate, Cohen's d_z for the other metrics."""
+    """One effect size per comparison with its magnitude bullet and dagger (explained once in the text)"""
     names = {"crossed": "Crossing rate (pp)", "first_cross_eval": "Model calls to first crossing",
              "magnitude": "Magnitude of the smallest crossing", "floor": "Closest approach"}
     rows = []
@@ -377,11 +325,6 @@ def paired_tex(p: pd.DataFrame) -> str:
         text = f"{100 * r.effect:+.0f}" if r.metric == "crossed" else f"{r.dz:+.2f}"
         rows.append([tex_escape(arm_label(r.arm)), names[r.metric], str(int(r.n_pairs)), tf.effect_cell(text, r.dz, r.p_holm)])
     return _booktabs("llrr", ["Arm", "Metric", "Pairs", r"Effect (arm $-$ MMBA)"], rows)
-
-
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 
 
 def run_all(df: pd.DataFrame, ref_arm: str | None, out: Path, budgets: Sequence[int] = DEFAULT_BUDGETS,

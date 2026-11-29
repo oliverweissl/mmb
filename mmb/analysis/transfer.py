@@ -1,15 +1,4 @@
-"""Cross-SUT transfer of crossing inputs: does a crossing found on SUT A also flip SUT B?
-
-Input: the replay CSV (one row per crossing input per destination SUT) with columns
-run_dir, src_sut, dst_sut, task, g_dst, flipped_on_dst (bool: the input, scored on dst against dst's own
-anchor, has the opposite sign). Optional columns arm / rng_seed / cell_id are used when present; otherwise
-arm is joined from a collect.py CSV via run_dir (--results).
-
-Output (via mmb.analysis.export or the CLI): transfer matrix (rows = source SUT, columns =
-destination SUT) of the share of crossings that flip the destination, with Wilson 95% intervals, pooled over
-tasks and per task; the diagonal (src == dst), when present, is the single-item re-verification rate.
-Macros ETransfer{Count,N,Share,Ci}{Src}{Dst}{Task} and the mean off-diagonal share.
-"""
+"""Cross-SUT transfer of crossing inputs"""
 from __future__ import annotations
 
 from pathlib import Path

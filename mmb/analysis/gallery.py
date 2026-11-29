@@ -1,25 +1,4 @@
-"""Gallery figure: anchor beside the crossing image (--minimal: the minimal crossing min_cross.png, the teaser; else the first crossing), per task and SUT (the paper's teaser).
-
-Usage::
-
-    python -m mmb.analysis.gallery results/main.csv --out results/figures/gallery.pdf \
-        [--arm a0_directed] [--per-task 2] [--runs-root runs/MAIN] [--runs picks.csv]
-
-Layout: one row per (task, example), one column per SUT; every tile shows the anchor (origin.png) and the
-first-crossing image (first_cross.png) side by side, with the original question, the edited question and the
-pair contrast g before (anchor reference) and after (at the crossing). Both images are shown at the codec
-resolution of first_cross.png (origin.png is resized to it, no cropping).
-
-With --failures an extra row per task shows a typical unsuccessful run: the run without a crossing whose floor
-is the median over such runs, the anchor beside the Pareto member closest to the boundary.
-
-Selection (default): among crossing runs of --arm, per task the per_task cells that most SUTs cross (so a row
-compares SUTs on the same cell), then the smallest mean text cosine distance at the crossing (diag_txt_cosdist),
-ties broken by the smallest image RMS. With --minimal: the smallest in-budget crossing (min_cross.png), cells ranked
-by the weighted magnitude of the smallest crossing; one further image-only row when one exists.
-The teaser (select_examples / plot_teaser) shows one MMBA run per task, chosen by magnitude. --runs takes a CSV with columns
-task,sut,run_dir to override the selection. Missing images leave a labelled empty tile.
-"""
+"""Gallery figure"""
 from __future__ import annotations
 
 import json
@@ -102,11 +81,7 @@ def _wrap(s: str, width: int, lines: int = 2) -> str:
 
 def select_examples(df: pd.DataFrame, ref: str = "a0_directed", runs_root: Path | None = None,
                     suts: list[str] | None = None) -> list[dict]:
-    """Teaser examples, one per task: a run of the method (ref) with a stored smallest in-budget crossing whose
-    magnitude is closest to the task's median magnitude (a typical, not a best-case, example). Preference: ImageNet a
-    crossing that edits the image (min_modality image or joint), POPE one whose question changed (text or joint); when
-    none has the preferred modality, any crossing of the task. Ties: smaller magnitude, then run_dir.
-    Returns [{task, sut, cell_id, dir: {run_dir, magnitude, mag_image, mag_text, modality}}]."""
+    """Teaser examples, one per task"""
     if "magnitude" not in df:
         return []
     d = df[(df["arm"] == ref) & pd.to_numeric(df["magnitude"], errors="coerce").notna()]
@@ -130,8 +105,7 @@ def select_examples(df: pd.DataFrame, ref: str = "a0_directed", runs_root: Path 
 
 
 def teaser_facts(examples: list[dict], runs_root: Path | None = None) -> list[dict]:
-    """Per teaser row the facts the introduction quotes: model, candidates, preferred answer and odds before/after,
-    the object (POPE) and the magnitudes of the smallest crossing (so the text is generated with the figure)."""
+    """Per teaser row the facts the introduction quotes"""
     out = []
     for ex in examples:
         stats, fc, _, _ = _load(Path(ex["dir"]["run_dir"]), runs_root, False, True)
@@ -178,10 +152,7 @@ def _neighbour(run_dir: Path, runs_root: Path | None):
 
 
 def plot_teaser(examples: list[dict], out: Path | str, *, runs_root: Path | None = None, width_in: float = 7.0) -> Path:
-    """Teaser: per example one row of panes: unedited input | smallest crossing | difference | boundary partner (the
-    nearest non-crossing input on the same line, when stored) | difference; under the crossing its magnitude (image and
-    text parts), the edited question and the decision before and after. The difference pane shows where the image
-    changed (white = most; black = unchanged), so a question-only crossing has a black pane."""
+    """Teaser"""
     plt.rcParams.update({"pdf.fonttype": 42, "ps.fonttype": 42, "font.size": 6})
     img_in, gap, head_h, txt_h, row_gap = 1.2, 0.09, 0.2, 0.62, 0.1
     n = len(examples)

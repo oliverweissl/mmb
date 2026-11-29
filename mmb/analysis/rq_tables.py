@@ -1,23 +1,4 @@
-"""Main-text tables of the paper: one table per research question (RQ1 effectiveness, RQ2 efficiency, RQ4 ablation).
-
-Metrics (defined once in the paper's Metrics paragraph), all per run and summarised by the median over runs unless noted:
-
-* CR      share of runs that found a crossing (%), higher is better
-* Mag     weighted magnitude of the smallest in-budget crossing (L2 of w_img*RMS(c) and w_txt*t), smaller is better
-* LPIPS   image distance of the minimal crossing to the original input (the unedited seed at the model's input resolution)
-* LPIPS_bp image distance across the boundary pair (a sentence in the paper, not a table column): LPIPS between the minimal crossing and its non-crossing partner
-          (the same input minus one edit); shown when at least MIN_PARTNERS partners exist
-* d_edit  word edit distance of the question at the minimal crossing against the unedited question, in percent of its
-          words (the text is a whole question from the validated pool)
-* d_sem   semantic distance of the question at the minimal crossing: 1 - MiniLM cosine (d_edit = 0 implies d_sem = 0)
-* calls   model calls to the first crossing (runs without a crossing are censored at the budget) and to the smallest
-          in-budget crossing (min_eval_idx)
-* runtime wall-clock seconds per run
-
-RQ1 and RQ2 hold one block per SUT with the columns grouped by task, so every SUT x task cell is shown; RQ4 pools SUTs and
-tasks (seed 0). Best value per block column in bold (neutral columns excepted). Methods: MMBA (a0), MIMICRY-style (a5),
-DeepJanus-style (a9); ablation variants: full MMBA, w/o margin guidance (x1), image only (a7), text only (a6).
-"""
+"""Main-text tables of the paper"""
 from __future__ import annotations
 
 import numpy as np
@@ -29,12 +10,9 @@ from mmb.analysis import tablefmt as tf
 MIN_PARTNERS = 3
 SUT_NAMES = {"qwen": "Qwen3.5-4B", "internvl": "InternVL3.5-4B", "ministral": "Ministral-3-3B"}
 TASK_NAMES = {"imagenet": "ImageNet", "pope": "POPE"}
-#: search methods compared in RQ1 and RQ2 (arm-id prefixes, in table order)
 METHODS = ("a0", "a5", "a9")            # MMBA and the two baselines (balanced design)
-#: RQ4 variants: (label, arm prefix, crossing view)
 VARIANTS = (("Full \\sysname", "a0", "min"), ("w/o margin guidance", "x1", "min"),
             ("Image only", "a7", "min"), ("Text only", "a6", "min"))
-# (MIMICRY-style and DeepJanus-style are compared with MMBA in RQ1/RQ2, not in the ablation table: user edit 2026-11-26)
 VARIANT_KEYS = {"a0": "Full", "x1": "Unguided", "a7": "ImageOnly", "a6": "TextOnly", "a5": "Mimicry", "a9": "Janus"}
 
 CR = ("CR", "crossed", r"CR (\%)", 0)
@@ -69,9 +47,7 @@ def _truthy(s: pd.Series) -> pd.Series:
 
 
 def _stealth(r: pd.Series) -> float:
-    """Stealth of one minimal crossing, adapted from the stealth-weighted score of MoST: S = 1 - mean over the channels the crossing
-    changed of their aggressiveness; image (mag_image > 0): LPIPS against the unedited input clipped to [0, 1]; text (the
-    question changed): its normalised word edit distance. NaN when no channel changed."""
+    """Stealth of one minimal crossing, adapted from the stealth-weighted score of MoST"""
     a = []
     mi = pd.to_numeric(pd.Series([r.get("mag_image")]), errors="coerce").iloc[0]
     if mi == mi and mi > 0 and r.get("img_lpips") == r.get("img_lpips") and r.get("img_lpips") is not None:
@@ -133,7 +109,6 @@ def _method_label(arm: str, marks: dict | None = None) -> str:
     return lab + (marks or {}).get(arm, "")
 
 
-#: explanation of each row mark (see mmb.analysis.export.method_marks), printed as a note row under the table
 MARK_NOTES = ((r"\ddagger", r"$^{\ddagger}$\,minimal crossing not yet confirmed by single-input re-scoring: its columns are withheld (--).",),)
 
 
@@ -144,8 +119,7 @@ def note_rows(marks: dict | None, n_cols: int) -> list[str]:
 
 def blocks_tex(heads: list[str], blocks: list[tuple[str, list[tuple[str, list[list[str]]]]]],
                notes: list[str] | None = None) -> str:
-    """Model | Task | rows: the model name rotated by 90 degrees in a multirow spanning its rows, the task in a multirow
-    spanning its methods. blocks: [(model label, [(task label, [[method, cell, ...], ...]), ...]), ...]."""
+    """Model | Task | rows"""
     k = len(heads)
     lines = [r"\begin{tabular}{ll" + "l" + "r" * (k - 1) + "}", r"\toprule",
              " & ".join(["Model", "Task"] + heads) + r" \\"]
@@ -169,8 +143,7 @@ def blocks_tex(heads: list[str], blocks: list[tuple[str, list[tuple[str, list[li
 
 
 def grouped_tex(m: pd.DataFrame, cols: list[tuple], methods=METHODS, marks: dict | None = None) -> str:
-    """One block per SUT (rotated model name), one band per task (rows: methods present); best value per band and
-    column in bold."""
+    """One block per SUT (rotated model name), one band per task (rows"""
     heads = ["Method"] + [_head(lab, key) for (_, key, lab, _d) in cols]
     blocks = []
     for s in [x for x in SUT_NAMES if x in set(m["sut"])]:
@@ -201,11 +174,9 @@ def rq2_tex(m: pd.DataFrame, marks: dict | None = None) -> str:
 
 
 ABL_KEYS = ("task", "sut", "seed_idx")
-#: RQ4 table columns: (column, direction key, header, decimals); per-run values come from ablation_runs()
 ABL_COLS = (("CR", "crossed", r"CR (\%)", 0), ("SCR", "scr", r"SCR (\%)", 0), ("lpips", "lpips", "LPIPS", 2),
             ("magnitude", "magnitude", "Magnitude", 3), ("first_cross_eval", "first_cross_eval", "Calls to first", 0),
             ("wall", "wall", "Runtime (s)", 0))
-#: per-run column, paired test ("binary": McNemar; "num": Wilcoxon), pairs restricted to runs where both crossed
 ABL_TESTS = {"CR": ("crossed", "binary", False), "SCR": ("scr", "num", False), "lpips": ("lpips", "num", True),
              "magnitude": ("magnitude", "num", True), "first_cross_eval": ("first_cross_eval", "num", False),
              "wall": ("wall", "num", False)}
@@ -240,8 +211,7 @@ def ablation_runs(df: pd.DataFrame, vdf: pd.DataFrame, view: str = "min") -> pd.
 
 
 def ablation(df: pd.DataFrame, vdf: pd.DataFrame, variants=None) -> pd.DataFrame:
-    """Pooled metrics per RQ4 variant (all SUTs and tasks, seed 0). A variant is listed only once it covers every seed input,
-    model and task of the full method."""
+    """Pooled metrics per RQ4 variant (all SUTs and tasks, seed 0)."""
     df = df[df["rng_seed"] == 0] if "rng_seed" in df else df
     keys = _abl_keys(df)
 
@@ -270,10 +240,7 @@ def ablation(df: pd.DataFrame, vdf: pd.DataFrame, variants=None) -> pd.DataFrame
 
 
 def ablation_effects(a: pd.DataFrame) -> pd.DataFrame:
-    """Paired comparison of every listed variant with the full method per RQ4 column: pairs matched on
-    (task, model, seed input) at seed 0; McNemar for CR, Wilcoxon signed-rank otherwise (crossing-only metrics on
-    pairs where both runs crossed); Cohen's d_z of the pair differences; Holm across variants within a column.
-    A comparison whose pair differences are all zero (identical by construction) gets no test."""
+    """Paired comparison of every listed variant with the full method per RQ4 column"""
     a = a[a["n_runs"] > 0].reset_index(drop=True)
     if a.empty:
         return pd.DataFrame()
@@ -322,8 +289,7 @@ def _no_image_edits(r: pd.Series) -> bool:
 
 
 def ablation_tex(a: pd.DataFrame, e: pd.DataFrame | None = None, marks: dict | None = None) -> str:
-    """RQ4 table: absolute values per variant (bold: best of the column); each variant cell carries the magnitude bullet of
-    its paired effect against the full method and a dagger when the Holm-corrected paired test is significant."""
+    """RQ4 table"""
     a = a[a["n_runs"] > 0].reset_index(drop=True)
     e = ablation_effects(a) if e is None else e
     no_img = [_no_image_edits(r) for _, r in a.iterrows()]

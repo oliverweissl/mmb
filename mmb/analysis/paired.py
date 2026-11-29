@@ -1,21 +1,4 @@
-"""Paired comparisons with cell-cluster bootstrap, per-stratum tests and a mixed model.
-
-Why: runs of different arms share cells (and, pooled over SUTs, the same cells again), so a run-level
-interval or test treats dependent pairs as independent. Here
-
-* a *pair* is the two runs of an arm and the reference with the same (cell_id, rng_seed);
-* a *cell difference* is the mean of the pair differences inside one cell (S seeds -> one number);
-* the interval of a paired difference is a percentile bootstrap over cells (10,000 resamples, seed 42):
-  mean cell difference for binary outcomes (a difference of shares), median cell difference otherwise;
-* the p-values stay run-level and exact as pre-committed (McNemar for crossing, Wilcoxon signed-rank for
-  the rest), Holm-adjusted across arms within a metric. Primary tests are per (task, SUT) stratum;
-  pooled tests are secondary.
-
-Metrics (columns of collect.py): crossed, first_cross_eval, floor (log10 nats), and the smallest crossing found within
-the budget (min_cross.json): magnitude (log10), mag_image, mag_text, min_text_d (MiniLM distance of the edited
-question), min_eval_idx (calls to it). The smallest-crossing metrics are NaN for runs without an in-budget smallest
-crossing and are compared on pairs in which both runs have one (smaller is better).
-"""
+"""Paired comparisons with cell-cluster bootstrap, per-stratum tests and a mixed model."""
 from __future__ import annotations
 
 import logging
@@ -29,7 +12,6 @@ from mmb.analysis import tablefmt as tf
 
 logger = logging.getLogger(__name__)
 
-#: name -> (column, kind, transform, direction); direction -1: smaller is better, +1: larger is better
 METRICS = {
     "crossed": ("crossed", "binary", None, +1),
     "first_cross_eval": ("first_cross_eval", "num", None, -1),
@@ -41,7 +23,6 @@ METRICS = {
     "min_eval_idx": ("min_eval_idx", "num", None, -1),      # calls to the smallest crossing
     "wall": ("wall_s", "num", None, -1),
 }
-#: metrics of the smallest crossing: defined only for runs whose smallest crossing lies within the budget
 CROSS_ONLY = ("magnitude", "mag_image", "mag_text", "text_d", "min_eval_idx")
 MIN_PAIRS_CROSS_ONLY = 3
 DEFAULT_METRICS = ("crossed", "first_cross_eval", "floor", "magnitude", "mag_image", "mag_text")
@@ -102,10 +83,7 @@ def cluster_ci(diffs: np.ndarray, kind: str, n_boot: int = st.N_BOOT, seed: int 
 def paired_table(df: pd.DataFrame, ref: str, metrics: Sequence[str] = DEFAULT_METRICS,
                  arms: Sequence[str] | None = None, n_boot: int = st.N_BOOT,
                  min_pairs: int = 6) -> pd.DataFrame:
-    """One row per (arm, metric): pairs, values, cell-cluster CI of the difference, exact test, Holm.
-
-    Arms with fewer than `min_pairs` matched (cell, seed) pairs (an incomplete layer) are left out, so a
-    degenerate one-pair comparison is never printed."""
+    """One row per (arm, metric)"""
     if ref not in set(df["arm"]):
         raise ValueError(f"reference arm {ref!r} not in data")
     arms = [a for a in (arms or sorted(set(df["arm"]))) if a != ref]
@@ -142,9 +120,7 @@ def paired_table(df: pd.DataFrame, ref: str, metrics: Sequence[str] = DEFAULT_ME
 
 
 def mixed_model(df: pd.DataFrame, ref: str, arm: str, seed: int = st.BOOT_SEED) -> dict:
-    """crossed ~ arm + (1 | cell) + (1 | sut:task): Bayesian mixed logit by variational Bayes
-    (statsmodels BinomialBayesMixedGLM). Returns the log odds ratio of *arm* against *ref* with posterior
-    mean, sd and a 95% interval (mean +- 1.96 sd; approximate). Needs statsmodels; returns NaNs without it."""
+    """crossed ~ arm + (1 | cell) + (1 | sut:task)"""
     d = df[df["arm"].isin([ref, arm])].copy()
     nan = dict(arm=arm, ref=ref, log_or=float("nan"), sd=float("nan"), lo=float("nan"), hi=float("nan"),
                odds_ratio=float("nan"), n_runs=len(d), n_cells=int(d["cell_id"].nunique()) if len(d) else 0)

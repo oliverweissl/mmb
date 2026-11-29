@@ -1,16 +1,4 @@
-"""Hardness: how the nominal margin and the language prior relate to the effort a search needs (Discussion).
-
-Per arm (MMBA and the two baselines), pooled over SUTs and tasks, the Spearman rank correlation of
-  |anchor_g|  the margin of the unedited input (how confidently the model decides), and
-  |prior_g|   the margin of the content-free input (gray image, same prompt: the strength of the language prior)
-with the calls to the first crossing (crossing runs) and the magnitude of the smallest crossing found within the
-budget (min_cross.json). Intervals: percentile bootstrap over runs. The correlations rank-order runs; they are not
-predictions.
-
-Usage::
-
-    python -m mmb.analysis.hardness results/MAIN.csv
-"""
+"""Hardness"""
 from __future__ import annotations
 
 import numpy as np
@@ -19,7 +7,6 @@ from scipy import stats as sps
 
 from mmb.analysis.stats import BOOT_SEED
 
-#: arm id -> macro name
 ARMS = {"a0_directed": "Directed", "a5_mimicry_objective": "Mimicry", "a9_deepjanus": "Janus"}
 PREDICTORS = (("anchor_g", "Anchor"), ("prior_g", "Prior"))
 OUTCOMES = (("first_cross_eval", "Calls"), ("magnitude", "Mag"))

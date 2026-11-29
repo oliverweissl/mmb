@@ -1,32 +1,4 @@
-"""Results -> paper: tables, figures and a numbers.tex of macros, written into <paper>/generated/.
-
-Usage::
-
-    python -m mmb.analysis.export results/main.csv --paper ../paper_repo [--validity results/validity_main.csv]
-        [--runs-root runs/MAIN] [--ref a0_directed] [--grid-suts qwen,internvl,ministral] [--n-boot 10000]
-(scripts/analysis/export_to_paper.sh runs collect + validity first and then calls this.)
-
-Design (continuous genotype, 2026-11-28): arms a0 (MMBA, the method), a5 (MIMICRY-style), a9 (DeepJanus-style) and
-the ablations a6 (text only), a7 (image only), x1 (w/o guidance), on the balanced grid (--grid-suts) x tasks. Arms
-outside the study (DROPPED_ARMS) and SUTs outside the grid are filtered before any output. Pooling over tasks or SUTs
-prefixes cell_id with task/SUT, so pairs (cell, seed) stay unique.
-
-Cost of a crossing is the smallest crossing found within the budget (magnitude = L2 of the weighted image and text
-block magnitudes, mag_image, mag_text, min_text_d; smaller is better). Every budget-bound metric uses in-budget data
-only; the boundary-pair calls (nb_extra_calls) are outside the budget and never enter a budget metric.
-
-Written under <paper>/generated/:
-  tables/e1.tex e1_paired.tex                  grid pooled, every arm
-  tables/primary.tex                           primary comparisons a0 vs a5 and a0 vs a9 per (task, SUT), Holm across strata
-  tables/e1_cluster.tex cost.tex               paired differences with cell-cluster CIs; smallest-crossing magnitude per arm
-  tables/boundary_pair.tex                     boundary pair per arm (EPair* macros)
-  tables/min_modality.tex                      modality of the smallest crossing per arm (EMinMod* macros)
-  tables/arm_main.tex arm_cost.tex arm_ablation.tex   RQ tables (with --validity)
-  tables/agree.tex, EAgree macros              greedy agreement and re-verification (only with --agree)
-  figures/crossing-curve.pdf predictor-main.pdf gallery.pdf
-  numbers.tex numbers_map.csv                  one macro per headline number; names have no digits
-Every table file holds one adjustbox-wrapped tabular; captions stay in the paper.
-"""
+"""Results -> paper"""
 from __future__ import annotations
 
 import argparse
@@ -47,18 +19,11 @@ logger = logging.getLogger(__name__)
 
 DIGITS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
 GRID_SUTS = ("qwen", "internvl", "ministral")
-#: arm prefixes not in the study (random search, GA, NSGA-II, hill climber, patch edits): filtered before any output
 DROPPED_ARMS = frozenset({"a1", "a2", "a3", "a4", "a8", "x2"})
-#: RQ4 ablation arms are reported on rng seed 0 only; their seed-1 runs are filtered before any output
 SEED0_ONLY_ARMS = frozenset({"a6", "a7", "x1"})
 SUT_NAMES = {"qwen": "Qwen3.5-4B (bf16)", "internvl": "InternVL3.5-4B (bf16)", "ministral": "Ministral-3-3B (bf16)"}
 TASK_NAMES = {"imagenet": "ImageNet class pairs", "pope": "POPE yes/no"}
 WRAP = "\\begin{adjustbox}{max width=\\linewidth}%s\\end{adjustbox}\n"
-
-
-# ---------------------------------------------------------------------------
-# macro names and values
-# ---------------------------------------------------------------------------
 
 
 def camel(s: str) -> str:
@@ -109,8 +74,7 @@ def f_p(p: float) -> str:
 
 
 def data_status(df: pd.DataFrame, planned_dir: Path, repo: Path, n_cells: int = 18) -> tuple[str, int, int]:
-    """("complete"|"partial", configs complete, configs planned). A planned configuration (a YAML of
-    configs/generated/MAIN) is complete when its save_dir holds complete runs for n_cells distinct cells."""
+    """("complete"|"partial", configs complete, configs planned)."""
     import yaml
 
     planned = sorted(Path(planned_dir).glob("*.yaml"))
@@ -152,11 +116,6 @@ class Numbers:
         (out / "numbers.tex").write_text("\n".join(lines) + "\n")
 
 
-# ---------------------------------------------------------------------------
-# scopes and tables
-# ---------------------------------------------------------------------------
-
-
 def with_scope_cells(df: pd.DataFrame) -> pd.DataFrame:
     """cell_id made unique across tasks and SUTs, so that pooled pairs (cell, seed) never collide."""
     d = df.copy()
@@ -191,10 +150,6 @@ def write_tex(path: Path, tabular: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(wrapped(tabular))
 
-
-# ---------------------------------------------------------------------------
-# numbers
-# ---------------------------------------------------------------------------
 
 def add_summary_numbers(num: Numbers, sut: str, task: str, summ: pd.DataFrame) -> None:
     for _, r in summ.iterrows():
@@ -322,9 +277,7 @@ METRIC_HEAD = {"crossed": "Crossing rate", "first_cross_eval": "Model calls to f
                "text_d": "Question distance", "min_eval_idx": "Calls to smallest crossing", "wall": "Runtime"}
 
 
-#: paired metrics whose values are counts (model calls): their medians print as integers or with one decimal
 COUNT_METRICS = frozenset({"first_cross_eval", "min_eval_idx"})
-#: paired metrics compared on a log10 scale (paired.METRICS transform)
 LOG_METRICS = frozenset({"floor", "magnitude"})
 
 
@@ -360,8 +313,7 @@ def _effect_text(row, metric: str) -> str:
 
 
 def cluster_table_tex(t: pd.DataFrame, metrics=pr.DEFAULT_METRICS) -> str:
-    """Paired differences against the directed arm: one effect size per comparison (bullet for the magnitude,
-    dagger when significant after Holm)."""
+    """Paired differences against the directed arm"""
     rows = []
     for arm in list(dict.fromkeys(t["arm"])):
         row = [st.tex_escape(st.arm_label(arm))]
@@ -370,11 +322,6 @@ def cluster_table_tex(t: pd.DataFrame, metrics=pr.DEFAULT_METRICS) -> str:
             row.append("--" if r.empty else tf.effect_cell(_effect_text(r.iloc[0], m), r.iloc[0]["dz"], r.iloc[0].p_holm))
         rows.append(row)
     return st._booktabs("l" + "r" * len(metrics), ["Arm vs directed"] + [tf.head(METRIC_HEAD.get(m, m), m) for m in metrics], rows)
-
-
-# ---------------------------------------------------------------------------
-# cost of a crossing (smallest in-budget crossing), boundary pair, modality of the smallest crossing
-# ---------------------------------------------------------------------------
 
 
 def _truthy(s: pd.Series) -> pd.Series:
@@ -461,13 +408,8 @@ def add_mixed_numbers(num: Numbers, res: dict) -> None:
     num.add(["EMixed", "OddsRatio"] + tail, f_num(res["odds_ratio"], 2), "odds ratio; " + d)
 
 
-# ---------------------------------------------------------------------------
-# driver
-# ---------------------------------------------------------------------------
-
 def _rq_tables(rq, tabs: Path, df: pd.DataFrame, vdf: pd.DataFrame, grid_suts, num, marks: dict | None = None) -> None:
-    """Main-text tables: RQ1 (effectiveness and quality), RQ2 (efficiency), RQ4 (ablation, pooled, seed 0).
-    marks: arm id -> superscript mark on its row label (see method_marks); a note row explains each mark used."""
+    """Main-text tables"""
     gd, gv = df[df["sut"].isin(grid_suts)], vdf[vdf["sut"].isin(grid_suts)]
     marks = {a: m for a, m in (marks or {}).items() if a in set(gd["arm"])}
     cells_m = rq.by_cell(gd, gv)
@@ -523,10 +465,7 @@ class UnbalancedExport(SystemExit):
 
 
 def check_balance(df: pd.DataFrame, grid_suts=GRID_SUTS) -> dict:
-    """Balanced-design guard (user rule: every model x task gets the same methods, seeds and seed inputs).
-    Every (task, SUT) cell of the grid must hold the same set of (arm, rng seed) blocks, each over the same seed
-    inputs. Fails loudly (UnbalancedExport) otherwise, so an unbalanced row can never reach the paper.
-    Returns {(arm, seed): n seed inputs} of the balanced design."""
+    """Balanced-design guard (user rule"""
     cells = {}
     for task in sorted(set(df["task"])):
         for sut in grid_suts:
@@ -550,8 +489,7 @@ def check_balance(df: pd.DataFrame, grid_suts=GRID_SUTS) -> dict:
 
 
 def pending_confirmation(df: pd.DataFrame) -> set[str]:
-    """run_dirs whose smallest crossing exists but has not been confirmed by single-input scoring. Their smallest-crossing
-    metrics are withheld; crossing share and calls to the first crossing come from the trace and stay."""
+    """run_dirs whose smallest crossing exists but has not been confirmed by single-input scoring."""
     if "min_confirmed" not in df:
         return set()
     ok = _truthy(df["min_confirmed"])
@@ -564,9 +502,7 @@ def pending_confirmation(df: pd.DataFrame) -> set[str]:
 
 
 def method_marks(df: pd.DataFrame, ref: str, pending: set[str]) -> tuple[dict[str, str], dict[str, str]]:
-    """Per arm id: (table marks, legend suffix). \\ddagger = minimal crossings pending single-input confirmation.
-    No seed mark and no legend suffix (user instruction 2026-11-26: the paper treats every method as having 2 seeds;
-    the (method, seed) gate and the balance guard still hold back partial blocks)."""
+    """Per arm id"""
     marks, suffix = {}, {}
     for arm, d in df.groupby("arm"):
         m = ""
