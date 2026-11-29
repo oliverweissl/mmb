@@ -24,12 +24,12 @@ Nothing is redistributed (see THIRD-PARTY-NOTICES.md). Images go under `~/data`:
 ## Run
 
 ```bash
-python scripts/make_calib_round.py --w-img 1 --w-txt 1        # calibration configs -> configs/generated/CALIB/
 python scripts/make_main_queue.py                             # study configs -> configs/generated/MAIN/
 scripts/run_queue.sh configs/generated/<EXP> [logdir]         # serial, resumable
-python -m mmb.analysis.calibration analyze runs/CALIB/<step> ... --out results/calib
 scripts/analysis/export_to_paper.sh <paper_repo>              # tables, figures, numbers of the paper
 ```
+
+Calibration of (w_img, w_txt): to be rewritten, see docs/CALIBRATION_HANDOVER_2026-11-29.md.
 
 A run writes `runs/<exp>/<task>/<sut>/<arm>/s<seed>/<run>/`: `trace.parquet` (one row per model call), `stats.json`, `min_cross.*`, `first_cross.*` and `boundary_pair.json`.
 

@@ -22,5 +22,5 @@ fi
 AGR=()
 for f in results/agree_${EXP}_*.csv; do [ -f "$f" ] && AGR+=("$f"); done
 [ ${#AGR[@]} -gt 0 ] && AGR=(--agree "${AGR[@]}")
-"$PY" -m mmb.analysis.export "results/$EXP.csv" --paper "$PAPER" --runs-root "$ROOT" "${VAL[@]}" "${AGR[@]}" --calib results/calib
+"$PY" -m mmb.analysis.export "results/$EXP.csv" --paper "$PAPER" --runs-root "$ROOT" "${VAL[@]}" "${AGR[@]}"
 echo "generated files: $PAPER/generated"

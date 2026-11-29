@@ -424,6 +424,7 @@ def method_marks(df: pd.DataFrame, ref: str, pending: set[str]) -> tuple[dict[st
 
 def export(csv_paths: list[Path], paper: Path, *, ref: str = "a0_directed", grid_suts=GRID_SUTS,
            validity: Path | None = None, runs_root: Path | None = None, n_boot: int = st.N_BOOT,
+           figures: bool = True, agree: list[Path] | None = None) -> Numbers:
     from mmb.analysis import plots
 
     gen = Path(paper) / "generated"
@@ -552,6 +553,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     kw = dict(ref=args.ref, grid_suts=args.grid_suts.split(","), validity=args.validity, runs_root=args.runs_root,
               n_boot=args.n_boot, agree=args.agree or None)
+    num = export(args.csv, args.paper, figures=not args.no_figures, **kw)
     logger.info("wrote %d macros to %s", len(num.rows), args.paper / "generated")
     return 0
 
