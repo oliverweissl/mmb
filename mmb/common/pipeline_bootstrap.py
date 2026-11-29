@@ -18,7 +18,7 @@ class SharedComponents:
 
     sut: "VLMSUT"  # noqa: F821 — forward, resolved at runtime
     image_manip: "ImageBackend"  # noqa: F821
-    text_manip: "CompositeTextManipulator"  # noqa: F821
+    text_manip: "TextManipulator"  # noqa: F821
     data_source: "ImageNetCache"  # noqa: F821
 
 
@@ -29,7 +29,7 @@ def init_shared_components(
     """Parallel load text manipulator, image manipulator, and SUT."""
     from mmb.manipulator.image_backend import ImageBackend
     from mmb.manipulator.image_factory import build_image_backend
-    from mmb.manipulator.text.composite import CompositeTextManipulator
+    from mmb.manipulator.text import TextManipulator
     from mmb.sut import VLMSUT
 
     pool = ThreadPoolExecutor(max_workers=3)
@@ -38,8 +38,8 @@ def init_shared_components(
         "Composite text manipulator starting (profile=%s)...",
         exp_cfg.text.composite.profile,
     )
-    text_fut: Future[CompositeTextManipulator] = pool.submit(
-        CompositeTextManipulator.from_config,
+    text_fut: Future[TextManipulator] = pool.submit(
+        TextManipulator.from_config,
         text_config=exp_cfg.text,
         device=exp_cfg.device,
     )
@@ -62,7 +62,7 @@ def init_shared_components(
     sut: VLMSUT = sut_fut.result()
     logger.info("SUT loaded")
 
-    text_manip: CompositeTextManipulator = text_fut.result()
+    text_manip: TextManipulator = text_fut.result()
     logger.info("Text manipulator loaded")
 
     image_manip: ImageBackend = image_fut.result()

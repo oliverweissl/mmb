@@ -31,8 +31,8 @@ def build_context_meta(manipulator: VLMManipulator) -> dict[str, Any]:
     txt_ctx = manipulator.text_context
 
     text_meta = {
-        "text_original_tokens": list(txt_ctx.original_tokens.tokens),
-        "text_pos_tags": list(txt_ctx.original_tokens.pos_tags),
+        "text_original_tokens": list(txt_ctx.tokens),
+        "text_pos_tags": list(txt_ctx.pos_tags),
         "text_op_order": list(txt_ctx.op_order),
         "text_op_gene_dims": list(txt_ctx.op_gene_dims),
         "text_gene_bounds": txt_ctx.gene_bounds.tolist(),

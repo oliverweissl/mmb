@@ -10,7 +10,7 @@ from PIL import Image
 from mmb.manipulator.image.latent import LatentImageConfig, LatentImageManipulator
 from mmb.manipulator.image.latent_bases import build_basis
 from mmb.manipulator.image.config import ImageConfig
-from mmb.manipulator.text.operators.question_pool import QuestionPoolOperator, load_pool
+from mmb.manipulator.text import TextManipulator, load_pool
 from mmb.manipulator.vlm_manipulator import VLMManipulator
 from mmb.optimizer.genotype import GenotypeSpace
 
@@ -92,8 +92,7 @@ def test_zero_is_reconstruction_and_batching(latent, img):
 
 def _vlm(latent, pool):
     import spacy
-    from mmb.manipulator.text.composite import CompositeTextManipulator
-    cm = CompositeTextManipulator(spacy.blank("en"), [QuestionPoolOperator(pool=pool)])
+    cm = TextManipulator(spacy.blank("en"), pool=pool)
     return VLMManipulator(latent, cm)
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mmb.manipulator.image.config import ImageConfig
-from mmb.manipulator.text.config import TextConfig
+from mmb.manipulator.text import TextConfig
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -219,7 +219,7 @@ def resolve_categories(config: ExperimentConfig, all_labels: list[str] | tuple[s
 def apply_modality(exp: ExperimentConfig) -> ExperimentConfig:
     """image_only: text profile 'noop' (text_dim 0); text_only: image.latent.d 0; joint: unchanged."""
     if exp.modality == "image_only":
-        comp = dataclasses.replace(exp.text.composite, profile="noop", operators=(), overrides={})
+        comp = dataclasses.replace(exp.text.composite, profile="noop", overrides={})
         logger.info("modality=image_only → forcing text profile to 'noop'")
         return dataclasses.replace(exp, text=dataclasses.replace(exp.text, composite=comp))
     if exp.modality == "text_only":

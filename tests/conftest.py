@@ -15,21 +15,6 @@ if _root not in sys.path:
 import torch
 import torch.nn.functional as F
 
-from mmb.manipulator.text.types import TokenSequence
-
-
-# ---------------------------------------------------------------------------
-# Synthetic data builders
-# ---------------------------------------------------------------------------
-
-
-def make_tokens(*items: tuple[str, str, str]) -> TokenSequence:
-    """Build a TokenSequence from (word, pos, whitespace) triples."""
-    return TokenSequence(
-        tokens=tuple(w for w, _, _ in items),
-        pos_tags=tuple(p for _, p, _ in items),
-        whitespace=tuple(s for _, _, s in items),
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -61,7 +46,7 @@ POOL_DISTANCES = (0.0, 0.012, 0.03, 0.045, 0.051, 0.08, 0.12, 0.2)
 def write_question_pool(path: Path, questions) -> str:
     """A small question pool (configs/text/question_pool.json format) for the given questions."""
     import json
-    from mmb.manipulator.text.operators.question_pool import load_pool
+    from mmb.manipulator.text import load_pool
     path.write_text(json.dumps({"meta": {"d_max": 0.25, "n_bands": 10}, "questions": {
         q: {"pool": [{"text": f"{q.rstrip('?.')} variant {i}?", "dist": float(x)}
                      for i, x in enumerate(POOL_DISTANCES[1:], 1)]} for q in questions}}))
@@ -71,9 +56,8 @@ def write_question_pool(path: Path, questions) -> str:
 
 def make_question_pool_text(pool: str):
     import spacy
-    from mmb.manipulator.text.composite import CompositeTextManipulator
-    from mmb.manipulator.text.operators.question_pool import QuestionPoolOperator
-    return CompositeTextManipulator(spacy.blank("en"), [QuestionPoolOperator(pool=pool)])
+    from mmb.manipulator.text import TextManipulator
+    return TextManipulator(spacy.blank("en"), pool=pool)
 
 
 def make_vlm_manipulator(pool: str, d: int = 8):

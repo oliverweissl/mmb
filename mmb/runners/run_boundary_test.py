@@ -27,7 +27,7 @@ from mmb.data import ImageNetCache
 from mmb.evolutionary import VLMBoundaryTester
 from mmb.evolutionary.vlm_boundary_tester import effective_candidates
 from mmb.manipulator.image_backend import ImageBackend
-from mmb.manipulator.text.composite import CompositeTextManipulator
+from mmb.manipulator.text import TextManipulator
 from mmb.manipulator.vlm_manipulator import VLMManipulator
 from mmb.objectives import (
     CriterionCollection,
@@ -157,7 +157,7 @@ def _build_tester(
     exp: ExperimentConfig,
     sut: VLMSUT,
     image_manip: ImageBackend,
-    text_manip: CompositeTextManipulator,
+    text_manip: TextManipulator,
     objectives: CriterionCollection,
 ) -> VLMBoundaryTester:
     """Wire one tester bundle. Caller owns the shared models."""
