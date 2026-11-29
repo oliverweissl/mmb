@@ -241,7 +241,6 @@ def run_experiment(
                 exp,
                 scorer=components.sut.scorer,
                 text_embedder=components.sut.text_embedder,
-                redis_client=components.sut.redis_client,
             ),
             components.image_manip,
             components.text_manip,

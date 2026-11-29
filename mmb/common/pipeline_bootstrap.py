@@ -161,17 +161,6 @@ def prepare_pipeline_seeds(
     :param exp_cfg: Canonical experiment config.
     :returns: List of :class:`SeedTriple` objects (possibly empty).
     """
-    # When PMI is on but not meant to govern seed selection, freeze the
-    # generator's anchor scoring to raw so the chosen photos match a raw
-    # run exactly (PMIConfig.apply_to_seedgen; Exp-104 Phase B). No-op when
-    # PMI is disabled. ``force_raw`` is a scoped override on the SUT.
-    if exp_cfg.pmi.enabled and not exp_cfg.pmi.apply_to_seedgen:
-        logger.info(
-            "PMI enabled but apply_to_seedgen=False → seed generation uses "
-            "raw scoring (anchor selection identical to a raw run)."
-        )
-        with components.sut.force_raw():
-            return _generate_seeds_for_mode(components, exp_cfg)
     return _generate_seeds_for_mode(components, exp_cfg)
 
 
