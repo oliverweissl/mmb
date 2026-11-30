@@ -35,9 +35,12 @@ class VLMSUT(SUT):
     def process_input(
         self, image: Image.Image, text: str | None = None, categories: tuple[str, ...] | None = None,
     ) -> Tensor:
-        """Length-normalised log-prob per category (input order); *text* is the full prompt."""
+        """Label log-prob per category (input order): length-normalised, or summed with sut.label_logprob "sum";
+        *text* is the full prompt."""
         cats = categories if categories is not None else self._config.categories
         prompt = text if text is not None else self._prompt
+        if self._config.sut.label_logprob == "sum":
+            return self._scorer.score_categories_sum_tensor(image, prompt, cats)
         return self._scorer.score_categories_tensor(image, prompt, cats)
 
     def input_valid(self, inpt: Any, cond: Any) -> tuple[bool, Any]:

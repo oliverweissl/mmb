@@ -107,6 +107,13 @@ class VLMScorer:
         lp_by_label = {lbl: norm for lbl, _, norm, _ in self.score_categories(image, prompt, categories)}
         return torch.tensor([lp_by_label[c] for c in categories], dtype=torch.float32)
 
+    def score_categories_sum_tensor(
+        self, image: Image.Image, prompt: str, categories: list[str] | tuple[str, ...],
+    ) -> torch.Tensor:
+        """Summed label log-prob (log P(label | prompt), not length-normalised) per category, in input order."""
+        lp_by_label = {lbl: total for lbl, total, _, _ in self.score_categories(image, prompt, categories)}
+        return torch.tensor([lp_by_label[c] for c in categories], dtype=torch.float32)
+
     def cleanup(self) -> None:
         gc.collect()
         if self._device.type == "cuda":

@@ -75,10 +75,10 @@ def anchor_reference(run_dir: Path) -> tuple[Image.Image, str]:
 
 def pair_proxies(models: ProxyModels, run_dir: Path, cross_png: Path, cross_text: str) -> dict:
     """Distance across the boundary pair"""
-    npng, njson = Path(run_dir) / "min_cross_neighbour.png", Path(run_dir) / "min_cross_neighbour.json"
+    npng, njson = Path(run_dir) / "stage1_off.png", Path(run_dir) / "stage1_boundary_pair.json"
     if not (npng.is_file() and njson.is_file()):
         return {"has_partner": False}
-    ntext = str(json.loads(njson.read_text()).get("text", ""))
+    ntext = str((json.loads(njson.read_text()).get("off") or {}).get("text", ""))
     return {"has_partner": True,
             "pair_lpips": models.lpips(Image.open(cross_png).convert("RGB"), Image.open(npng).convert("RGB")),
             "pair_word_edit": word_edit_distance(cross_text, ntext),

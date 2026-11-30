@@ -4,12 +4,22 @@ from __future__ import annotations
 
 from typing import Any
 
+import torch
 from mmb.core import Criterion
 from torch import Tensor
 
 
+def kway_margin(logprobs, truth: int) -> Tensor:
+    """K-way margin g = lp[truth] - max over the other options (last axis); g < 0 iff another option wins.
+    With two options it is lp[truth] - lp[other]."""
+    lp = torch.as_tensor(logprobs, dtype=torch.float32)
+    other = lp.clone()
+    other[..., truth] = -float("inf")
+    return lp[..., truth] - other.max(dim=-1).values
+
+
 class TargetedBalance(Criterion):
-    """Measures imbalance between two target classes as ``|lp_A - lp_B|``."""
+    """Distance to the decision boundary: |K-way margin| with truth = target_classes[0]."""
 
     _name: str = "TgtBal"
 
@@ -24,13 +34,10 @@ class TargetedBalance(Criterion):
         batch_dim: int | None = None,
         **_: Any,
     ) -> list[float]:
-        """Compute ``|lp_A - lp_B|`` per sample."""
+        """Compute ``|lp[truth] - max_other lp|`` per sample."""
         if batch_dim is None:
             logits = logits.unsqueeze(0)
-
-        a, b = target_classes
-        gap = (logits[:, a] - logits[:, b]).abs()
-        return gap.tolist()
+        return kway_margin(logits.float(), target_classes[0]).abs().tolist()
 
 
 class SoftmaxBalance(TargetedBalance):

@@ -28,6 +28,11 @@ class SUTConfig:
     backend: str = "torch"
     max_pixels: int | None = None
     batched_scoring: bool = False
+    label_logprob: str = "mean"  # "mean": length-normalised label log-prob; "sum": summed (RQ1-RQ3)
+
+    def __post_init__(self) -> None:
+        if self.label_logprob not in ("mean", "sum"):
+            raise ValueError(f"sut.label_logprob must be 'mean' or 'sum'; got {self.label_logprob!r}")
 
 
 SLOT_PLACEHOLDER: str = "{slot}"

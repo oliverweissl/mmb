@@ -1,0 +1,385 @@
+task,item,truth,fine_class,image_source,prompt,image
+imagenet,imagenet_00006_00198,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00198.png
+imagenet,imagenet_00006_00199,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00199.png
+imagenet,imagenet_00006_00204,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00204.png
+imagenet,imagenet_00006_00205,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00205.png
+imagenet,imagenet_00006_00210,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00210.png
+imagenet,imagenet_00006_00212,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00212.png
+imagenet,imagenet_00006_00219,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00219.png
+imagenet,imagenet_00006_00220,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00220.png
+imagenet,imagenet_00006_00221,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00221.png
+imagenet,imagenet_00006_00222,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00222.png
+imagenet,imagenet_00006_00239,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00239.png
+imagenet,imagenet_00006_00240,airplane,404.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00240.png
+imagenet,imagenet_00004_01368,bear,294.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01368.png
+imagenet,imagenet_00004_01376,bear,294.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01376.png
+imagenet,imagenet_00004_01386,bear,294.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01386.png
+imagenet,imagenet_00004_01424,bear,295.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01424.png
+imagenet,imagenet_00004_01438,bear,295.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01438.png
+imagenet,imagenet_00004_01447,bear,295.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01447.png
+imagenet,imagenet_00004_01470,bear,296.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01470.png
+imagenet,imagenet_00004_01487,bear,296.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01487.png
+imagenet,imagenet_00004_01494,bear,296.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01494.png
+imagenet,imagenet_00004_01541,bear,297.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01541.png
+imagenet,imagenet_00004_01544,bear,297.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01544.png
+imagenet,imagenet_00004_01553,bear,297.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01553.png
+imagenet,imagenet_00006_02199,bicycle,444.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_02199.png
+imagenet,imagenet_00006_02203,bicycle,444.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_02203.png
+imagenet,imagenet_00006_02212,bicycle,444.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_02212.png
+imagenet,imagenet_00006_02230,bicycle,444.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_02230.png
+imagenet,imagenet_00006_02235,bicycle,444.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_02235.png
+imagenet,imagenet_00006_02242,bicycle,444.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_02242.png
+imagenet,imagenet_00010_00218,bicycle,671.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_00218.png
+imagenet,imagenet_00010_00219,bicycle,671.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_00219.png
+imagenet,imagenet_00010_00228,bicycle,671.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_00228.png
+imagenet,imagenet_00010_00236,bicycle,671.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_00236.png
+imagenet,imagenet_00010_00238,bicycle,671.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_00238.png
+imagenet,imagenet_00010_00243,bicycle,671.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_00243.png
+imagenet,imagenet_00000_00433,bird,8.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00433.png
+imagenet,imagenet_00000_00507,bird,10.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00507.png
+imagenet,imagenet_00000_00598,bird,11.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00598.png
+imagenet,imagenet_00000_00606,bird,12.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00606.png
+imagenet,imagenet_00000_00732,bird,14.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00732.png
+imagenet,imagenet_00000_00752,bird,15.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00752.png
+imagenet,imagenet_00000_00802,bird,16.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00802.png
+imagenet,imagenet_00000_00948,bird,18.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00948.png
+imagenet,imagenet_00000_00964,bird,19.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_00964.png
+imagenet,imagenet_00000_01015,bird,20.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_01015.png
+imagenet,imagenet_00000_01118,bird,22.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_01118.png
+imagenet,imagenet_00000_01179,bird,23.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00000_01179.png
+imagenet,imagenet_00007_00269,boat,472.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_00269.png
+imagenet,imagenet_00007_00271,boat,472.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_00271.png
+imagenet,imagenet_00007_00272,boat,472.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_00272.png
+imagenet,imagenet_00008_01036,boat,554.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01036.png
+imagenet,imagenet_00008_01071,boat,554.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01071.png
+imagenet,imagenet_00008_01078,boat,554.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01078.png
+imagenet,imagenet_00009_01278,boat,625.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00009_01278.png
+imagenet,imagenet_00009_01287,boat,625.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00009_01287.png
+imagenet,imagenet_00012_00704,boat,814.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_00704.png
+imagenet,imagenet_00012_00747,boat,814.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_00747.png
+imagenet,imagenet_00013_02370,boat,914.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_02370.png
+imagenet,imagenet_00013_02384,boat,914.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_02384.png
+imagenet,imagenet_00006_02003,bottle,440.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_02003.png
+imagenet,imagenet_00006_02012,bottle,440.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_02012.png
+imagenet,imagenet_00010_02667,bottle,720.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_02667.png
+imagenet,imagenet_00010_02705,bottle,720.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_02705.png
+imagenet,imagenet_00011_00182,bottle,737.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_00182.png
+imagenet,imagenet_00011_00196,bottle,737.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_00196.png
+imagenet,imagenet_00013_01607,bottle,898.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01607.png
+imagenet,imagenet_00013_01612,bottle,898.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01612.png
+imagenet,imagenet_00013_01664,bottle,899.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01664.png
+imagenet,imagenet_00013_01736,bottle,901.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01736.png
+imagenet,imagenet_00013_01746,bottle,901.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01746.png
+imagenet,imagenet_00013_02050,bottle,907.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_02050.png
+imagenet,imagenet_00006_01819,car,436.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_01819.png
+imagenet,imagenet_00006_01824,car,436.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_01824.png
+imagenet,imagenet_00006_01827,car,436.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_01827.png
+imagenet,imagenet_00006_01842,car,436.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_01842.png
+imagenet,imagenet_00007_02225,car,511.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02225.png
+imagenet,imagenet_00007_02226,car,511.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02226.png
+imagenet,imagenet_00007_02250,car,511.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02250.png
+imagenet,imagenet_00007_02257,car,511.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02257.png
+imagenet,imagenet_00012_00863,car,817.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_00863.png
+imagenet,imagenet_00012_00870,car,817.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_00870.png
+imagenet,imagenet_00012_00890,car,817.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_00890.png
+imagenet,imagenet_00012_00893,car,817.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_00893.png
+imagenet,imagenet_00004_00740,cat,281.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00740.png
+imagenet,imagenet_00004_00748,cat,281.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00748.png
+imagenet,imagenet_00004_00780,cat,282.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00780.png
+imagenet,imagenet_00004_00804,cat,282.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00804.png
+imagenet,imagenet_00004_00822,cat,283.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00822.png
+imagenet,imagenet_00004_00838,cat,283.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00838.png
+imagenet,imagenet_00004_00878,cat,284.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00878.png
+imagenet,imagenet_00004_00898,cat,284.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00898.png
+imagenet,imagenet_00004_00922,cat,285.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00922.png
+imagenet,imagenet_00004_00936,cat,285.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_00936.png
+imagenet,imagenet_00004_01007,cat,286.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01007.png
+imagenet,imagenet_00004_01013,cat,286.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00004_01013.png
+imagenet,imagenet_00006_01154,chair,423.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_01154.png
+imagenet,imagenet_00006_01163,chair,423.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_01163.png
+imagenet,imagenet_00006_01192,chair,423.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_01192.png
+imagenet,imagenet_00008_01305,chair,559.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01305.png
+imagenet,imagenet_00008_01311,chair,559.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01311.png
+imagenet,imagenet_00008_01314,chair,559.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01314.png
+imagenet,imagenet_00011_01607,chair,765.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01607.png
+imagenet,imagenet_00011_01611,chair,765.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01611.png
+imagenet,imagenet_00011_01612,chair,765.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01612.png
+imagenet,imagenet_00012_02853,chair,857.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_02853.png
+imagenet,imagenet_00012_02869,chair,857.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_02869.png
+imagenet,imagenet_00012_02876,chair,857.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_02876.png
+imagenet,imagenet_00006_00480,clock,409.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00480.png
+imagenet,imagenet_00006_00487,clock,409.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00487.png
+imagenet,imagenet_00006_00490,clock,409.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00490.png
+imagenet,imagenet_00006_00491,clock,409.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00006_00491.png
+imagenet,imagenet_00007_03185,clock,530.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_03185.png
+imagenet,imagenet_00007_03192,clock,530.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_03192.png
+imagenet,imagenet_00007_03204,clock,530.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_03204.png
+imagenet,imagenet_00007_03207,clock,530.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_03207.png
+imagenet,imagenet_00013_01274,clock,892.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01274.png
+imagenet,imagenet_00013_01293,clock,892.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01293.png
+imagenet,imagenet_00013_01301,clock,892.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01301.png
+imagenet,imagenet_00013_01303,clock,892.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_01303.png
+imagenet,imagenet_00002_00947,dog,152.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_00947.png
+imagenet,imagenet_00002_00997,dog,153.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_00997.png
+imagenet,imagenet_00002_01066,dog,154.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01066.png
+imagenet,imagenet_00002_01086,dog,155.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01086.png
+imagenet,imagenet_00002_01179,dog,156.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01179.png
+imagenet,imagenet_00002_01197,dog,157.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01197.png
+imagenet,imagenet_00002_01243,dog,158.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01243.png
+imagenet,imagenet_00002_01311,dog,159.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01311.png
+imagenet,imagenet_00002_01376,dog,160.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01376.png
+imagenet,imagenet_00002_01431,dog,161.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01431.png
+imagenet,imagenet_00002_01434,dog,162.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01434.png
+imagenet,imagenet_00002_01507,dog,163.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00002_01507.png
+imagenet,imagenet_00005_02587,elephant,385.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02587.png
+imagenet,imagenet_00005_02588,elephant,385.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02588.png
+imagenet,imagenet_00005_02595,elephant,385.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02595.png
+imagenet,imagenet_00005_02604,elephant,385.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02604.png
+imagenet,imagenet_00005_02610,elephant,385.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02610.png
+imagenet,imagenet_00005_02618,elephant,385.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02618.png
+imagenet,imagenet_00005_02631,elephant,386.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02631.png
+imagenet,imagenet_00005_02651,elephant,386.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02651.png
+imagenet,imagenet_00005_02654,elephant,386.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02654.png
+imagenet,imagenet_00005_02655,elephant,386.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02655.png
+imagenet,imagenet_00005_02656,elephant,386.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02656.png
+imagenet,imagenet_00005_02672,elephant,386.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00005_02672.png
+imagenet,imagenet_00007_02066,keyboard,508.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02066.png
+imagenet,imagenet_00007_02067,keyboard,508.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02067.png
+imagenet,imagenet_00007_02068,keyboard,508.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02068.png
+imagenet,imagenet_00007_02071,keyboard,508.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02071.png
+imagenet,imagenet_00007_02090,keyboard,508.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02090.png
+imagenet,imagenet_00007_02091,keyboard,508.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_02091.png
+imagenet,imagenet_00013_00572,keyboard,878.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00572.png
+imagenet,imagenet_00013_00589,keyboard,878.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00589.png
+imagenet,imagenet_00013_00590,keyboard,878.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00590.png
+imagenet,imagenet_00013_00591,keyboard,878.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00591.png
+imagenet,imagenet_00013_00592,keyboard,878.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00592.png
+imagenet,imagenet_00013_00606,keyboard,878.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00606.png
+imagenet,imagenet_00007_01615,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01615.png
+imagenet,imagenet_00007_01616,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01616.png
+imagenet,imagenet_00007_01632,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01632.png
+imagenet,imagenet_00007_01633,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01633.png
+imagenet,imagenet_00007_01636,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01636.png
+imagenet,imagenet_00007_01646,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01646.png
+imagenet,imagenet_00007_01647,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01647.png
+imagenet,imagenet_00007_01651,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01651.png
+imagenet,imagenet_00007_01654,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01654.png
+imagenet,imagenet_00007_01658,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01658.png
+imagenet,imagenet_00007_01660,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01660.png
+imagenet,imagenet_00007_01662,knife,499.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00007_01662.png
+imagenet,imagenet_00011_01638,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01638.png
+imagenet,imagenet_00011_01639,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01639.png
+imagenet,imagenet_00011_01644,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01644.png
+imagenet,imagenet_00011_01649,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01649.png
+imagenet,imagenet_00011_01662,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01662.png
+imagenet,imagenet_00011_01665,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01665.png
+imagenet,imagenet_00011_01666,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01666.png
+imagenet,imagenet_00011_01672,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01672.png
+imagenet,imagenet_00011_01674,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01674.png
+imagenet,imagenet_00011_01676,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01676.png
+imagenet,imagenet_00011_01678,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01678.png
+imagenet,imagenet_00011_01679,oven,766.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00011_01679.png
+imagenet,imagenet_00008_01791,truck,569.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01791.png
+imagenet,imagenet_00008_01807,truck,569.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01807.png
+imagenet,imagenet_00008_01821,truck,569.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00008_01821.png
+imagenet,imagenet_00010_00420,truck,675.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_00420.png
+imagenet,imagenet_00010_00441,truck,675.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_00441.png
+imagenet,imagenet_00010_02548,truck,717.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00010_02548.png
+imagenet,imagenet_00012_03212,truck,864.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00012_03212.png
+imagenet,imagenet_00013_00020,truck,867.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00020.png
+imagenet,imagenet_00013_00027,truck,867.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00027.png
+imagenet,imagenet_00013_00037,truck,867.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00037.png
+imagenet,imagenet_00013_00040,truck,867.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00040.png
+imagenet,imagenet_00013_00065,truck,867.0,,What is the main subject in this image?,runs/SEEDS/recon/imagenet_00013_00065.png
+pope,pope_1026,No,,COCO_val2014_000000449432,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000449432.png
+pope,pope_1044,No,,COCO_val2014_000000249720,Is there a bus in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000249720.png
+pope,pope_1072,No,,COCO_val2014_000000134075,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000134075.png
+pope,pope_1076,No,,COCO_val2014_000000227204,Is there an orange in the imange?,runs/SEEDS/recon/pope_COCO_val2014_000000227204.png
+pope,pope_1112,No,,COCO_val2014_000000378873,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000378873.png
+pope,pope_118,No,,COCO_val2014_000000381895,Is there a bed in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000381895.png
+pope,pope_1182,No,,COCO_val2014_000000184338,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000184338.png
+pope,pope_1252,No,,COCO_val2014_000000388983,Is there a spoon in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000388983.png
+pope,pope_1260,No,,COCO_val2014_000000295377,Is there a snowboard in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000295377.png
+pope,pope_1320,No,,COCO_val2014_000000526368,Is there a couch in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000526368.png
+pope,pope_1326,No,,COCO_val2014_000000429033,Is there a tv in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000429033.png
+pope,pope_1328,No,,COCO_val2014_000000287035,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000287035.png
+pope,pope_1338,No,,COCO_val2014_000000299074,Is there a traffic light in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000299074.png
+pope,pope_1356,No,,COCO_val2014_000000025972,Is there a bus in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000025972.png
+pope,pope_1386,No,,COCO_val2014_000000534516,Is there a cup in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000534516.png
+pope,pope_144,No,,COCO_val2014_000000542145,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000542145.png
+pope,pope_1466,No,,COCO_val2014_000000391735,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000391735.png
+pope,pope_150,No,,COCO_val2014_000000218224,Is there a bus in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000218224.png
+pope,pope_1554,No,,COCO_val2014_000000015338,Is there a tennis racket in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000015338.png
+pope,pope_156,No,,COCO_val2014_000000297078,Is there a snowboard in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000297078.png
+pope,pope_1576,No,,COCO_val2014_000000204100,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000204100.png
+pope,pope_1588,No,,COCO_val2014_000000198312,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000198312.png
+pope,pope_1604,No,,COCO_val2014_000000472143,Is there a boat in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000472143.png
+pope,pope_1618,No,,COCO_val2014_000000214244,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000214244.png
+pope,pope_1628,No,,COCO_val2014_000000183965,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000183965.png
+pope,pope_1692,No,,COCO_val2014_000000331366,Is there a motorcycle in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000331366.png
+pope,pope_1716,No,,COCO_val2014_000000239773,Is there a tennis racket in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000239773.png
+pope,pope_1718,No,,COCO_val2014_000000354976,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000354976.png
+pope,pope_1736,No,,COCO_val2014_000000431615,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000431615.png
+pope,pope_1760,No,,COCO_val2014_000000346707,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000346707.png
+pope,pope_1800,No,,COCO_val2014_000000100238,Is there a dog in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000100238.png
+pope,pope_1850,No,,COCO_val2014_000000286342,Is there a tv in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000286342.png
+pope,pope_1892,No,,COCO_val2014_000000515820,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000515820.png
+pope,pope_1904,No,,COCO_val2014_000000418680,Is there a backpack in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000418680.png
+pope,pope_1910,No,,COCO_val2014_000000459680,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000459680.png
+pope,pope_1946,No,,COCO_val2014_000000384970,Is there a traffic light in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000384970.png
+pope,pope_20,No,,COCO_val2014_000000211674,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000211674.png
+pope,pope_2000,No,,COCO_val2014_000000308907,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000308907.png
+pope,pope_206,No,,COCO_val2014_000000553165,Is there a handbag in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000553165.png
+pope,pope_2152,No,,COCO_val2014_000000088507,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000088507.png
+pope,pope_2164,No,,COCO_val2014_000000155131,Is there a baseball glove in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000155131.png
+pope,pope_2174,No,,COCO_val2014_000000501652,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000501652.png
+pope,pope_2192,No,,COCO_val2014_000000372819,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000372819.png
+pope,pope_2248,No,,COCO_val2014_000000240434,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000240434.png
+pope,pope_2304,No,,COCO_val2014_000000298633,Is there a chair in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000298633.png
+pope,pope_2312,No,,COCO_val2014_000000042685,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000042685.png
+pope,pope_2364,No,,COCO_val2014_000000381195,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000381195.png
+pope,pope_2382,No,,COCO_val2014_000000256906,Is there a motorcycle in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000256906.png
+pope,pope_2392,No,,COCO_val2014_000000084410,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000084410.png
+pope,pope_2416,No,,COCO_val2014_000000573796,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000573796.png
+pope,pope_2456,No,,COCO_val2014_000000149592,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000149592.png
+pope,pope_2516,No,,COCO_val2014_000000528136,Is there a traffic light in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000528136.png
+pope,pope_2548,No,,COCO_val2014_000000163575,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000163575.png
+pope,pope_2566,No,,COCO_val2014_000000156282,Is there a surfboard in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000156282.png
+pope,pope_2588,No,,COCO_val2014_000000142056,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000142056.png
+pope,pope_2650,No,,COCO_val2014_000000429580,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000429580.png
+pope,pope_2678,No,,COCO_val2014_000000224155,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000224155.png
+pope,pope_2734,No,,COCO_val2014_000000214421,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000214421.png
+pope,pope_2768,No,,COCO_val2014_000000092624,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000092624.png
+pope,pope_2796,No,,COCO_val2014_000000514248,Is there a dog in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000514248.png
+pope,pope_2806,No,,COCO_val2014_000000575355,Is there a backpack in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000575355.png
+pope,pope_2822,No,,COCO_val2014_000000230175,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000230175.png
+pope,pope_2858,No,,COCO_val2014_000000560744,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000560744.png
+pope,pope_2882,No,,COCO_val2014_000000069863,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000069863.png
+pope,pope_290,No,,COCO_val2014_000000012333,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000012333.png
+pope,pope_2958,No,,COCO_val2014_000000323752,Is there a chair in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000323752.png
+pope,pope_2990,No,,COCO_val2014_000000361430,Is there a cup in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000361430.png
+pope,pope_322,No,,COCO_val2014_000000538236,Is there a cup in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000538236.png
+pope,pope_332,No,,COCO_val2014_000000217397,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000217397.png
+pope,pope_350,No,,COCO_val2014_000000084447,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000084447.png
+pope,pope_400,No,,COCO_val2014_000000021645,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000021645.png
+pope,pope_48,No,,COCO_val2014_000000461331,Is there a bottle in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000461331.png
+pope,pope_518,No,,COCO_val2014_000000353096,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000353096.png
+pope,pope_532,No,,COCO_val2014_000000427113,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000427113.png
+pope,pope_544,No,,COCO_val2014_000000013348,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000013348.png
+pope,pope_552,No,,COCO_val2014_000000081336,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000081336.png
+pope,pope_560,No,,COCO_val2014_000000209755,Is there a cup in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000209755.png
+pope,pope_568,No,,COCO_val2014_000000227227,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000227227.png
+pope,pope_622,No,,COCO_val2014_000000374061,Is there a book in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000374061.png
+pope,pope_628,No,,COCO_val2014_000000094944,Is there a handbag in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000094944.png
+pope,pope_666,No,,COCO_val2014_000000245642,Is there a truck in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000245642.png
+pope,pope_668,No,,COCO_val2014_000000237767,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000237767.png
+pope,pope_698,No,,COCO_val2014_000000093946,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000093946.png
+pope,pope_704,No,,COCO_val2014_000000032610,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000032610.png
+pope,pope_724,No,,COCO_val2014_000000538054,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000538054.png
+pope,pope_730,No,,COCO_val2014_000000114710,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000114710.png
+pope,pope_764,No,,COCO_val2014_000000518177,Is there a tv in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000518177.png
+pope,pope_770,No,,COCO_val2014_000000203479,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000203479.png
+pope,pope_786,No,,COCO_val2014_000000369541,Is there an orange in the imange?,runs/SEEDS/recon/pope_COCO_val2014_000000369541.png
+pope,pope_826,No,,COCO_val2014_000000327532,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000327532.png
+pope,pope_840,No,,COCO_val2014_000000300876,Is there a banana in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000300876.png
+pope,pope_872,No,,COCO_val2014_000000424642,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000424642.png
+pope,pope_892,No,,COCO_val2014_000000079446,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000079446.png
+pope,pope_944,No,,COCO_val2014_000000111817,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000111817.png
+pope,pope_968,No,,COCO_val2014_000000358255,Is there a bear in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000358255.png
+pope,pope_978,No,,COCO_val2014_000000178078,Is there a bus in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000178078.png
+pope,pope_1061,Yes,,COCO_val2014_000000303534,Is there a chair in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000303534.png
+pope,pope_1081,Yes,,COCO_val2014_000000124629,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000124629.png
+pope,pope_11,Yes,,COCO_val2014_000000210789,Is there an umbrella in the imange?,runs/SEEDS/recon/pope_COCO_val2014_000000210789.png
+pope,pope_1103,Yes,,COCO_val2014_000000316700,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000316700.png
+pope,pope_1109,Yes,,COCO_val2014_000000040361,Is there a baseball bat in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000040361.png
+pope,pope_1117,Yes,,COCO_val2014_000000574790,Is there a traffic light in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000574790.png
+pope,pope_1161,Yes,,COCO_val2014_000000275863,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000275863.png
+pope,pope_1189,Yes,,COCO_val2014_000000498100,Is there a vase in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000498100.png
+pope,pope_1205,Yes,,COCO_val2014_000000396338,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000396338.png
+pope,pope_1229,Yes,,COCO_val2014_000000377401,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000377401.png
+pope,pope_1231,Yes,,COCO_val2014_000000049473,Is there a vase in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000049473.png
+pope,pope_1275,Yes,,COCO_val2014_000000303652,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000303652.png
+pope,pope_129,Yes,,COCO_val2014_000000075591,Is there a cat in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000075591.png
+pope,pope_1359,Yes,,COCO_val2014_000000505542,Is there a train in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000505542.png
+pope,pope_1401,Yes,,COCO_val2014_000000463522,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000463522.png
+pope,pope_1407,Yes,,COCO_val2014_000000511341,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000511341.png
+pope,pope_1417,Yes,,COCO_val2014_000000424585,Is there a truck in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000424585.png
+pope,pope_1447,Yes,,COCO_val2014_000000039516,Is there a spoon in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000039516.png
+pope,pope_1489,Yes,,COCO_val2014_000000302405,Is there a snowboard in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000302405.png
+pope,pope_1511,Yes,,COCO_val2014_000000023731,Is there a chair in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000023731.png
+pope,pope_1537,Yes,,COCO_val2014_000000318209,Is there a sandwich in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000318209.png
+pope,pope_1559,Yes,,COCO_val2014_000000441156,Is there an elephant in the imange?,runs/SEEDS/recon/pope_COCO_val2014_000000441156.png
+pope,pope_1563,Yes,,COCO_val2014_000000408757,Is there a kite in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000408757.png
+pope,pope_1595,Yes,,COCO_val2014_000000485485,Is there an elephant in the imange?,runs/SEEDS/recon/pope_COCO_val2014_000000485485.png
+pope,pope_1599,Yes,,COCO_val2014_000000309371,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000309371.png
+pope,pope_1633,Yes,,COCO_val2014_000000499105,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000499105.png
+pope,pope_1693,Yes,,COCO_val2014_000000348524,Is there a snowboard in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000348524.png
+pope,pope_1705,Yes,,COCO_val2014_000000301575,Is there a tv in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000301575.png
+pope,pope_1749,Yes,,COCO_val2014_000000246199,Is there an orange in the imange?,runs/SEEDS/recon/pope_COCO_val2014_000000246199.png
+pope,pope_175,Yes,,COCO_val2014_000000288639,Is there a sink in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000288639.png
+pope,pope_1769,Yes,,COCO_val2014_000000501898,Is there a tennis racket in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000501898.png
+pope,pope_1775,Yes,,COCO_val2014_000000281766,Is there a handbag in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000281766.png
+pope,pope_1863,Yes,,COCO_val2014_000000405740,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000405740.png
+pope,pope_1867,Yes,,COCO_val2014_000000304387,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000304387.png
+pope,pope_1875,Yes,,COCO_val2014_000000147165,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000147165.png
+pope,pope_1927,Yes,,COCO_val2014_000000356424,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000356424.png
+pope,pope_193,Yes,,COCO_val2014_000000526321,Is there a laptop in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000526321.png
+pope,pope_2015,Yes,,COCO_val2014_000000501294,Is there a couch in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000501294.png
+pope,pope_2105,Yes,,COCO_val2014_000000493753,Is there a chair in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000493753.png
+pope,pope_2119,Yes,,COCO_val2014_000000467887,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000467887.png
+pope,pope_2137,Yes,,COCO_val2014_000000196053,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000196053.png
+pope,pope_2181,Yes,,COCO_val2014_000000238691,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000238691.png
+pope,pope_223,Yes,,COCO_val2014_000000360600,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000360600.png
+pope,pope_2295,Yes,,COCO_val2014_000000390157,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000390157.png
+pope,pope_2373,Yes,,COCO_val2014_000000325347,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000325347.png
+pope,pope_2385,Yes,,COCO_val2014_000000061507,Is there a bicycle in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000061507.png
+pope,pope_2435,Yes,,COCO_val2014_000000446651,Is there a car in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000446651.png
+pope,pope_245,Yes,,COCO_val2014_000000574057,Is there a bed in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000574057.png
+pope,pope_2453,Yes,,COCO_val2014_000000294475,Is there a dining table in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000294475.png
+pope,pope_2469,Yes,,COCO_val2014_000000458325,Is there a traffic light in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000458325.png
+pope,pope_2477,Yes,,COCO_val2014_000000388237,Is there a skateboard in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000388237.png
+pope,pope_2523,Yes,,COCO_val2014_000000209290,Is there a fork in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000209290.png
+pope,pope_2581,Yes,,COCO_val2014_000000562155,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000562155.png
+pope,pope_2601,Yes,,COCO_val2014_000000521643,Is there a bottle in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000521643.png
+pope,pope_2643,Yes,,COCO_val2014_000000429706,Is there a backpack in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000429706.png
+pope,pope_2665,Yes,,COCO_val2014_000000123570,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000123570.png
+pope,pope_267,Yes,,COCO_val2014_000000454642,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000454642.png
+pope,pope_2687,Yes,,COCO_val2014_000000191964,Is there a cat in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000191964.png
+pope,pope_27,Yes,,COCO_val2014_000000458338,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000458338.png
+pope,pope_2709,Yes,,COCO_val2014_000000505933,Is there a train in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000505933.png
+pope,pope_2743,Yes,,COCO_val2014_000000233426,Is there a vase in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000233426.png
+pope,pope_2755,Yes,,COCO_val2014_000000536073,Is there a knife in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000536073.png
+pope,pope_2797,Yes,,COCO_val2014_000000355776,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000355776.png
+pope,pope_281,Yes,,COCO_val2014_000000424792,Is there a vase in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000424792.png
+pope,pope_2811,Yes,,COCO_val2014_000000396068,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000396068.png
+pope,pope_2841,Yes,,COCO_val2014_000000555538,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000555538.png
+pope,pope_2865,Yes,,COCO_val2014_000000045685,Is there a sports ball in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000045685.png
+pope,pope_2873,Yes,,COCO_val2014_000000434179,Is there a cup in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000434179.png
+pope,pope_2935,Yes,,COCO_val2014_000000235203,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000235203.png
+pope,pope_2943,Yes,,COCO_val2014_000000468997,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000468997.png
+pope,pope_2973,Yes,,COCO_val2014_000000015738,Is there a sports ball in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000015738.png
+pope,pope_2977,Yes,,COCO_val2014_000000497599,Is there a chair in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000497599.png
+pope,pope_2983,Yes,,COCO_val2014_000000121959,Is there a chair in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000121959.png
+pope,pope_31,Yes,,COCO_val2014_000000283412,Is there a dog in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000283412.png
+pope,pope_409,Yes,,COCO_val2014_000000239347,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000239347.png
+pope,pope_415,Yes,,COCO_val2014_000000007320,Is there a tv in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000007320.png
+pope,pope_431,Yes,,COCO_val2014_000000080022,Is there a tennis racket in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000080022.png
+pope,pope_441,Yes,,COCO_val2014_000000231589,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000231589.png
+pope,pope_463,Yes,,COCO_val2014_000000131018,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000131018.png
+pope,pope_487,Yes,,COCO_val2014_000000455157,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000455157.png
+pope,pope_495,Yes,,COCO_val2014_000000069189,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000069189.png
+pope,pope_503,Yes,,COCO_val2014_000000199764,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000199764.png
+pope,pope_539,Yes,,COCO_val2014_000000498374,Is there a toilet in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000498374.png
+pope,pope_59,Yes,,COCO_val2014_000000017708,Is there a boat in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000017708.png
+pope,pope_677,Yes,,COCO_val2014_000000370900,Is there a teddy bear in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000370900.png
+pope,pope_679,Yes,,COCO_val2014_000000094501,Is there a cake in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000094501.png
+pope,pope_687,Yes,,COCO_val2014_000000069196,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000069196.png
+pope,pope_709,Yes,,COCO_val2014_000000239130,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000239130.png
+pope,pope_737,Yes,,COCO_val2014_000000113701,Is there a bed in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000113701.png
+pope,pope_741,Yes,,COCO_val2014_000000065001,Is there a motorcycle in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000065001.png
+pope,pope_753,Yes,,COCO_val2014_000000140983,Is there a couch in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000140983.png
+pope,pope_861,Yes,,COCO_val2014_000000208028,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000208028.png
+pope,pope_877,Yes,,COCO_val2014_000000467176,Is there a tv in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000467176.png
+pope,pope_89,Yes,,COCO_val2014_000000219622,Is there a frisbee in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000219622.png
+pope,pope_901,Yes,,COCO_val2014_000000430052,Is there a vase in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000430052.png
+pope,pope_915,Yes,,COCO_val2014_000000539251,Is there a person in the image?,runs/SEEDS/recon/pope_COCO_val2014_000000539251.png

@@ -5,6 +5,8 @@ runs/
 results/
 study/*
 !study/rq0/
+!study/rq1/
+!study/seeds/
 AGENTS.md
 CLAUDE.md
 .seedbank/

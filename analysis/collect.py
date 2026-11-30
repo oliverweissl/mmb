@@ -398,7 +398,7 @@ def load_run(
     row = {
         **meta,
         **min_cross_columns(_read_json(run_dir / "min_cross.json"), question, stats),
-        **pair_columns(_read_json(run_dir / "boundary_pair.json")),
+        **pair_columns(_read_json(run_dir / "stage1_boundary_pair.json")),
         "seed_idx": stats.get("seed_idx"),
         "algorithm": rm.get("algorithm") or _dig(cfg, "optimizer", "algorithm"),
         "w_img": stats.get("w_img"), "w_txt": stats.get("w_txt"),

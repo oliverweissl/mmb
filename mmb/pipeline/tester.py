@@ -22,6 +22,7 @@ from mmb.pipeline.seed_context import apply_seed_filter, build_context_meta, see
 from mmb.pipeline.artifacts import EVOLUTIONARY_SCHEMA_VERSION, ParquetBuffer
 from mmb.manipulators.vlm_manipulator import VLMManipulator
 from mmb.core import CriterionCollection
+from mmb.objectives.targeted_balance import kway_margin
 from mmb.optimizers.real_pymoo_optimizer import RealPymooOptimizer
 from mmb.optimizers.sparse_sampling import build_sampler_from_config
 
@@ -190,6 +191,7 @@ def build_stats(
         "search_scoring": ("canonical" if not getattr(config.sut, "batched_scoring", False)
                            and int(config.image.decode_batch_size) == 1 else "batched"),
         "image_decode_batch_size": int(config.image.decode_batch_size),
+        "label_logprob": config.sut.label_logprob,
         "image_backend": config.image.backend,
         "image_latent_basis": config.image.latent.basis,
         "image_latent_d": config.image.latent.d,
@@ -297,6 +299,8 @@ class VLMBoundaryTester(SMOO):
             scored_categories = pair
             target_classes = (0, 1)
             answer_categories = pair
+        self._truth_idx = target_classes[0]  # truth = class_a; g = lp[truth] - max over the other options
+        self._extra_rows: list[dict[str, Any]] = []
 
         answer_suffix = self._config.answer_format.format(
             categories=", ".join(answer_categories),
@@ -340,10 +344,10 @@ class VLMBoundaryTester(SMOO):
                     categories=scored_categories,
                 )
             a_lp = [float(v) for v in a_lp.flatten().tolist()]
-            ia, ib = target_classes
+            t = self._truth_idx
             self._anchor_eval = {
                 "anchor_logprobs": a_lp,
-                "anchor_g": a_lp[ia] - a_lp[ib],
+                "anchor_g": float(kway_margin(a_lp, t)),
                 "anchor_argmax": scored_categories[int(np.argmax(a_lp))],
             }
             from PIL import Image as _Image
@@ -355,7 +359,7 @@ class VLMBoundaryTester(SMOO):
                 )
             p_lp = [float(v) for v in p_lp.flatten().tolist()]
             self._anchor_eval["prior_logprobs"] = p_lp
-            self._anchor_eval["prior_g"] = p_lp[ia] - p_lp[ib]
+            self._anchor_eval["prior_g"] = float(kway_margin(p_lp, t))
         except Exception as exc:  # noqa: BLE001 -- reference eval must not kill a run
             logger.warning("anchor reference evaluation failed: %s", exc)
 
@@ -485,32 +489,40 @@ class VLMBoundaryTester(SMOO):
     def _geno_list(self, g) -> list:
         return self._geno_array(g).tolist()
 
-    def _canonical_g(self, genos: NDArray, target_classes, answer_suffix) -> NDArray:
-        """Canonical (batch-independent) g for each genotype"""
-        ia, ib = target_classes
-        cats = tuple(self._current_categories)
-        out = []
-        for G in np.atleast_2d(genos):
+    def _canonical(self, genos: NDArray, stage: str) -> tuple[NDArray, NDArray]:
+        """Canonical K-way margin g and log-prob vector per genotype, each rendered and scored alone (single-path SUT
+        call). Every call is outside the search budget and is logged with its stage to canonical_trace.parquet."""
+        cats, t = tuple(self._current_categories), self._truth_idx
+        gs, lps = [], []
+        for G in np.atleast_2d(np.asarray(genos, dtype=np.float64)):
             ims, txs = self._manipulator.manipulate(candidates=None, weights=G[None])
             with distlock.lock(self._sut.device_str):
-                lp = self._sut.process_input(ims[0], text=txs[0] + answer_suffix, categories=cats)
+                lp = self._sut.process_input(ims[0], text=txs[0] + self._answer_suffix, categories=cats)
             lp = lp.float().cpu().numpy().ravel()
-            out.append(float(lp[ia] - lp[ib]))
-        return np.asarray(out)
+            g = float(kway_margin(lp, t))
+            self._extra_rows.append({"call": len(self._extra_rows), "stage": stage, "genotype": G.tolist(),
+                                     "logprobs": lp.tolist(), "g": g, "argmax": int(lp.argmax()),
+                                     "flipped": int(lp.argmax()) != t, "decoded_text": txs[0]})
+            gs.append(g)
+            lps.append(lp)
+        return np.asarray(gs), np.asarray(lps)
 
-    def _posthoc_line(self, G: NDArray, sign0: float, target_classes, answer_suffix,
-                      eps: float, k: int = 16, max_rounds: int = 4):
-        """Batched bisection on scale(G, lam) for arms without their own Phase 2 (balanced ON/OFF pairs for every arm)."""
+    def _canonical_g(self, genos: NDArray, stage: str = "stage1_confirm") -> NDArray:
+        return self._canonical(genos, stage)[0]
+
+    def _posthoc_line(self, G: NDArray, eps: float, k: int = 16, max_rounds: int = 4):
+        """Stage-1 common-scale bisection on scale(G, lam) outside the budget, for a failure the search found too late
+        to bisect itself (or whose own pair did not confirm canonically)."""
         sp = self._optimizer.space
+        tau = float(self._config.optimizer.mmba.tau)
         lo, hi, lo_g, hi_g, calls = 0.0, 1.0, None, None, 0
         for _ in range(max_rounds):
             if hi - lo <= eps:
                 break
             lams = np.linspace(lo, hi, k + 2)[1:-1]
-            gs = self._canonical_g(np.stack([sp.scale(G, l) for l in lams]),
-                                   target_classes, answer_suffix)
+            gs = self._canonical_g(np.stack([sp.scale(G, l) for l in lams]), "stage1_posthoc")
             calls += len(lams)
-            cr = sign0 * gs < 0
+            cr = gs < -tau
             if cr.any():
                 j = int(np.argmin(np.where(cr, lams, np.inf)))
                 hi, hi_g = float(lams[j]), float(gs[j])
@@ -520,156 +532,152 @@ class VLMBoundaryTester(SMOO):
                 lo, lo_g = float(lams[j]), float(gs[j])
         return sp.scale(G, lo), lo_g, sp.scale(G, hi), hi_g, hi - lo, calls, lo, hi
 
-    def _save_min_cross_real(self, run_dir, target_classes, answer_suffix, rows, sign0) -> None:
-        """Real-coded genotype artefacts (C2 decision 2026-11-28)."""
-        ia, ib = target_classes
+    def _mags(self, x: NDArray) -> dict[str, Any]:
+        sp = self._optimizer.space
+        return {"magnitude": float(sp.magnitude(x)), "mag_image": float(sp.block_magnitude(x, "image")),
+                "mag_text": float(sp.block_magnitude(x, "text")),
+                "n_edits": int(np.count_nonzero(x[sp.magnitude_mask]))}
+
+    def _stage_outputs(self, run_dir: Path, rows: list[dict]) -> dict[str, Any]:
+        """Stage 1 output (boundary pair at lambda*, canonically confirmed) and stage 2 (isolation) of one run.
+
+        min_cross.*: the smallest-magnitude in-budget failure. stage1_boundary_pair.json / stage1_on.png /
+        stage1_off.png: the weakest failing common scale lambda* and the strongest passing one below it.
+        stage2_isolation.json / stage2_*.png: modality class and per-part witnesses (mmb/pipeline/isolation.py).
+        Returns the short summary merged into stats.json."""
+        from mmb.pipeline.isolation import isolate
         sp = self._optimizer.space
         eps = self._config.optimizer.mmba.eps
-
-        def _row_g(r):
-            return r["logprobs"][ia] - r["logprobs"][ib]
-
-        def _find(G):
-            for k, r in enumerate(rows):
-                if np.allclose(np.asarray(r["genotype"], float), G, atol=1e-12, rtol=0):
-                    return k, r
-            return None, None
-
         tau = float(self._config.optimizer.mmba.tau)
+        t = self._truth_idx
+        suffix = self._answer_suffix
 
         def crosses(g):
-            return sign0 * g < -tau
+            return g < -tau
 
         cands = []
         for kk, rr in enumerate(rows):
-            gg = _row_g(rr)
+            gg = float(kway_margin(np.asarray(rr["logprobs"], float), t))
             if crosses(gg):
                 cands.append((float(sp.magnitude(np.asarray(rr["genotype"], float))), abs(gg), kk, rr, gg))
-        cands.sort(key=lambda t: t[:3])
+        cands.sort(key=lambda z: z[:3])
         if not cands:
-            return
+            info = {"failure": False, "confirmed": False, "pair_source": "none", "nb_extra_calls": 0,
+                    "eps": eps, "tau": tau}
+            with open(run_dir / "stage1_boundary_pair.json", "w") as f:
+                json.dump(info, f, indent=2)
+            logger.info("stage1: no failure within the budget")
+            return {"stage1": info, "stage2": None}
         _, _, k, r, g_c = cands[0]
         C = np.asarray(r["genotype"], float)
         calls = 0
-        g_c_canon = float(self._canonical_g(C[None], target_classes, answer_suffix)[0]); calls += 1
+        g_c_canon = float(self._canonical_g(C[None])[0]); calls += 1
         canonical_consistent = abs(g_c_canon - float(g_c)) <= 1e-4 if self._canonical_search else None
         if canonical_consistent is False:
-            logger.error("canonical search but the in-budget crossing re-scores differently: trace g=%.5f, "
+            logger.error("canonical search but the in-budget failure re-scores differently: trace g=%.5f, "
                          "canonical g=%.5f (%s)", g_c, g_c_canon, run_dir)
 
         pair = getattr(self._optimizer, "boundary_pair", None)
-        info: dict[str, Any] = {}
+        info: dict[str, Any] = {"failure": True}
         on = off = None
-        if pair is not None:                      # MMBA: confirm its own pair on the canonical path
+        if pair is not None:                      # MMBA's own stage-1 bisection: confirm on the canonical path
             on_p, off_p = np.asarray(pair["on"], float), np.asarray(pair["off"], float)
-            g_on_c, g_off_c = self._canonical_g(np.stack([on_p, off_p]), target_classes, answer_suffix)
+            g_on_c, g_off_c = self._canonical_g(np.stack([on_p, off_p]))
             calls += 2
             if crosses(g_on_c) and not crosses(g_off_c):
                 on, off, on_g, off_g = on_p, off_p, float(g_on_c), float(g_off_c)
-                info = {"pair_source": "own_phase2", "line": pair["line"], "gap": pair["gap"],
-                        "lam_on": pair["lam_on"], "lam_off": pair["lam_off"], "phase2_confirmed": True}
-        if on is None:                            # canonical bisection from the smallest confirmed crossing
+                info.update(pair_source="own_bisection", line="global", gap=pair["gap"], lam_on=pair["lam_on"],
+                            lam_off=pair["lam_off"], own_bisection_confirmed=True)
+        if on is None:                            # canonical bisection from the smallest confirmed failure
             base = None
             for _, _, _, rr, _ in cands[:8]:
                 Gc = np.asarray(rr["genotype"], float)
-                gc = g_c_canon if Gc is C else float(self._canonical_g(Gc[None], target_classes, answer_suffix)[0])
-                if Gc is not C:
-                    calls += 1
+                if Gc is C:
+                    gc = g_c_canon
+                else:
+                    gc = float(self._canonical_g(Gc[None])[0]); calls += 1
                 if crosses(gc):
                     base = Gc
                     break
-            if base is None:
-                info = {"pair_source": "none", "phase2_confirmed": False if pair is not None else None,
-                        "nb_extra_calls": calls, "confirmed": False}
-                on = off = None
-            else:
-                off, off_g, on, on_g, gap, pc, lo, hi = self._posthoc_line(
-                    base, sign0, target_classes, answer_suffix, eps)
+            if base is not None:
+                off, off_g, on, on_g, gap, pc, lo, hi = self._posthoc_line(base, eps)
                 calls += pc
                 if on_g is None:
-                    on_g = float(self._canonical_g(on[None], target_classes, answer_suffix)[0]); calls += 1
-                info = {"pair_source": "posthoc_bisection", "line": "global", "gap": gap, "lam_on": hi,
-                        "lam_off": lo, "phase2_confirmed": False if pair is not None else None}
-        info["nb_extra_calls"] = calls
-        info["confirmed"] = on is not None
-        info["search_scoring"] = "canonical" if self._canonical_search else "batched"
-        info["canonical_consistent"] = canonical_consistent
-        if self._canonical_search and pair is not None and info.get("phase2_confirmed") is False:
+                    on_g = float(self._canonical_g(on[None])[0]); calls += 1
+                if off_g is None:                 # lam 0: the clean seed
+                    off_g = float(self._anchor_eval["anchor_g"])
+                info.update(pair_source="posthoc_bisection", line="global", gap=gap, lam_on=hi, lam_off=lo,
+                            own_bisection_confirmed=False if pair is not None else None)
+            else:
+                info.update(pair_source="none", own_bisection_confirmed=False if pair is not None else None)
+        info.update(nb_extra_calls=calls, confirmed=on is not None,
+                    search_scoring="canonical" if self._canonical_search else "batched",
+                    canonical_consistent=canonical_consistent, eps=eps, tau=tau)
+        if self._canonical_search and pair is not None and info.get("own_bisection_confirmed") is False:
             info["canonical_consistent"] = False
-            logger.error("canonical search but MMBA's Phase-2 pair did not confirm canonically (%s)", run_dir)
-        if on is None:                            # no canonically confirmed crossing: record and stop
-            imgs, txts = self._manipulator.manipulate(candidates=None, weights=C[None])
-            imgs[0].save(run_dir / "min_cross.png")
-            with open(run_dir / "min_cross.json", "w") as f:
-                json.dump({"eval_idx": k + 1, "generation": r["generation"], "individual": r["individual"],
-                           "within_budget": True, "g": float(g_c), "g_canonical": g_c_canon,
-                           "confirmed": crosses(g_c_canon), "magnitude": float(sp.magnitude(C)),
-                           "text": txts[0], "full_prompt": txts[0] + answer_suffix, "genotype": C.tolist()},
-                          f, indent=2)
-            with open(run_dir / "boundary_pair.json", "w") as f:
-                json.dump({**info, "eps": eps, "tau": tau}, f, indent=2)
-            return
-        imgs, txts = self._manipulator.manipulate(candidates=None, weights=np.stack([C, off, on]))
-        texts_differ = txts[2] != txts[1]
-        if hasattr(self._optimizer, "annotate_pair") and pair is not None:
-            self._optimizer.annotate_pair(texts_differ)
-        kind = "text_step" if texts_differ else "continuous"
+            logger.error("canonical search but MMBA's stage-1 pair did not confirm canonically (%s)", run_dir)
 
-        def _mags(x):
-            return {"magnitude": float(sp.magnitude(x)),
-                    "mag_image": float(sp.block_magnitude(x, "image")),
-                    "mag_text": float(sp.block_magnitude(x, "text")),
-                    "n_edits": int(np.count_nonzero(x[sp.magnitude_mask]))}
-
+        imgs, txts = self._manipulator.manipulate(candidates=None, weights=np.stack([C, C]))
         imgs[0].save(run_dir / "min_cross.png")
-        imgs[1].save(run_dir / "min_cross_neighbour.png")
-        if not np.array_equal(on, C):
-            imgs[2].save(run_dir / "boundary_on.png")
         with open(run_dir / "min_cross.json", "w") as f:
-            json.dump({"eval_idx": None if k is None else k + 1,
-                       "generation": None if r is None else r["generation"],
-                       "individual": None if r is None else r["individual"],
-                       "within_budget": k is not None, "g": float(g_c), "g_canonical": g_c_canon,
-                       "confirmed": bool(crosses(g_c_canon)), **_mags(C),
-                       "text": txts[0], "full_prompt": txts[0] + answer_suffix,
-                       "genotype": C.tolist()}, f, indent=2)
-        bp = {**info, "kind": kind, "text_differs": bool(texts_differ), "eps": eps, "tau": tau,
-              "scoring": "canonical (rendered alone, single-path SUT call)",
-              "on": {"g": float(on_g), **_mags(on), "text": txts[2], "genotype": on.tolist()},
-              "off": {"g": None if off_g is None else float(off_g), **_mags(off), "text": txts[1],
-                      "genotype": off.tolist()}}
-        with open(run_dir / "boundary_pair.json", "w") as f:
-            json.dump(bp, f, indent=2)
-        with open(run_dir / "min_cross_neighbour.json", "w") as f:
-            json.dump({"g": bp["off"]["g"], **_mags(off), "text": txts[1],
-                       "full_prompt": txts[1] + answer_suffix, "genotype": off.tolist(),
-                       "from_trace": info["nb_extra_calls"] == 0, **info, "kind": kind,
-                       "text_differs": bool(texts_differ), "eps": eps}, f, indent=2)
+            json.dump({"eval_idx": k + 1, "generation": r["generation"], "individual": r["individual"],
+                       "within_budget": True, "g": float(g_c), "g_canonical": g_c_canon,
+                       "confirmed": bool(crosses(g_c_canon)), **self._mags(C), "text": txts[0],
+                       "full_prompt": txts[0] + suffix, "genotype": C.tolist()}, f, indent=2)
+        if on is None:
+            with open(run_dir / "stage1_boundary_pair.json", "w") as f:
+                json.dump(info, f, indent=2)
+            logger.info("stage1: failure did not confirm canonically; no boundary pair")
+            return {"stage1": info, "stage2": None}
 
-    def _save_min_cross(self, run_dir, target_classes, answer_suffix) -> None:
+        imgs, txts = self._manipulator.manipulate(candidates=None, weights=np.stack([on, off]))
+        imgs[0].save(run_dir / "stage1_on.png")
+        imgs[1].save(run_dir / "stage1_off.png")
+        info.update(text_differs=txts[0] != txts[1],
+                    on={"g": float(on_g), **self._mags(on), "text": txts[0], "genotype": on.tolist()},
+                    off={"g": float(off_g), **self._mags(off), "text": txts[1], "genotype": off.tolist()})
+        with open(run_dir / "stage1_boundary_pair.json", "w") as f:
+            json.dump(info, f, indent=2)
+        logger.info("stage1: boundary pair lam*=%.4f (gap %.1e, %s), g_on=%.3f g_off=%.3f, %d extra calls",
+                    info["lam_on"], info["gap"], info["pair_source"], on_g, off_g, calls)
+
+        n0 = len(self._extra_rows)
+        iso = isolate(lambda G, stage: self._canonical_g(G, stage), sp, on,
+                      g0=float(self._anchor_eval["anchor_g"]), eps=eps, tau=tau)
+        iso["calls"] = len(self._extra_rows) - n0
+        for bi in iso["bisections"]:
+            stem = f"stage2_{bi['part']}_{bi['other']}"
+            w_imgs, w_txts = self._manipulator.manipulate(
+                candidates=None, weights=np.stack([bi["on"]["genotype"], bi["off"]["genotype"]]))
+            w_imgs[0].save(run_dir / f"{stem}_on.png")
+            w_imgs[1].save(run_dir / f"{stem}_off.png")
+            bi["on"].update(**self._mags(np.asarray(bi["on"]["genotype"])), text=w_txts[0])
+            bi["off"].update(**self._mags(np.asarray(bi["off"]["genotype"])), text=w_txts[1])
+        with open(run_dir / "stage2_isolation.json", "w") as f:
+            json.dump(iso, f, indent=2)
+        logger.info("stage2: class=%s g0=%.3f g_img=%.3f g_txt=%.3f g_both=%.3f interaction=%.3f, "
+                    "flip strengths %s, %d calls", iso["class"], iso["g0"], iso["g_img"], iso["g_txt"],
+                    iso["g_both"], iso["interaction"],
+                    {f"{b['part']}|{b['other']}": round(b["mu_on"], 4) for b in iso["bisections"]}, iso["calls"])
+        return {"stage1": {kk: v for kk, v in info.items() if kk not in ("on", "off")},
+                "stage2": {kk: v for kk, v in iso.items() if kk != "bisections"}}
+
+    def _save_stage_outputs(self, run_dir) -> dict[str, Any]:
         import pyarrow.parquet as pq
-        anchor = getattr(self, "_anchor_eval", None)
         tp = run_dir / "trace.parquet"
-        if anchor is None or not tp.exists():
-            return
-        ia, ib = target_classes
-        sign0 = np.sign(anchor["anchor_g"]) or 1.0
+        if getattr(self, "_anchor_eval", None) is None or not tp.exists():
+            return {}
         rows = pq.read_table(tp, columns=["generation", "individual", "genotype", "logprobs"]).to_pylist()
-        self._save_min_cross_real(run_dir, target_classes, answer_suffix, rows, float(sign0))
+        return self._stage_outputs(run_dir, rows)
 
-    def _maybe_save_first_cross(self, gen, genotypes, images, texts, logits, target_classes):
-        """Save the first evaluated individual whose pair contrast g has the opposite sign of the anchor reference
-        (first_cross.png/.json), for validity scoring and greedy-generation replay."""
+    def _maybe_save_first_cross(self, gen, genotypes, images, texts, g):
+        """Save the first evaluated individual whose answer flipped (K-way margin g < 0; first_cross.png/.json)."""
         n = len(texts)
         start = getattr(self, "_eval_counter", 0)
         self._eval_counter = start + n
-        anchor = getattr(self, "_anchor_eval", None)
-        if anchor is None or getattr(self, "_first_cross_saved", True):
+        if getattr(self, "_anchor_eval", None) is None or getattr(self, "_first_cross_saved", True):
             return
-        ia, ib = target_classes
-        g = (logits[:, ia] - logits[:, ib]).float().cpu().numpy()
-        sign0 = np.sign(anchor["anchor_g"])
-        hits = np.nonzero(np.sign(g) == -sign0)[0] if sign0 != 0 else []
+        hits = np.flatnonzero(g < 0)
         if len(hits) == 0:
             return
         i = int(hits[0])
@@ -714,12 +722,12 @@ class VLMBoundaryTester(SMOO):
                 )
                 cache_hits.append(self._sut.last_call_cached)
         logits = torch.stack(logits_list)
-        self._maybe_save_first_cross(gen, genotypes, images, texts, logits, target_classes)
-        if hasattr(self._optimizer, "observe_margin") and getattr(self, "_anchor_eval", None):
-            ia_, ib_ = target_classes
-            sign0 = float(np.sign(self._anchor_eval["anchor_g"]) or 1.0)
-            self._optimizer.observe_margin(
-                (sign0 * (logits[:, ia_] - logits[:, ib_])).float().cpu().numpy())
+        g = kway_margin(logits, self._truth_idx).float().cpu().numpy()
+        argmax = logits.argmax(dim=-1).cpu().numpy()
+        stage = getattr(self._optimizer, "stage", None)  # stage-1 step that produced this population
+        self._maybe_save_first_cross(gen, genotypes, images, texts, g)
+        if hasattr(self._optimizer, "observe_margin"):
+            self._optimizer.observe_margin(g)
 
         if self._has_matrix_dist:
             perturbed_batch = torch.stack(
@@ -773,9 +781,9 @@ class VLMBoundaryTester(SMOO):
             batched_results, fitness,
             target_classes, categories,
         )
-        for r, di, dt in zip(rows, diag_img, diag_txt):
-            r["diag_img_rms"] = di
-            r["diag_txt_cosdist"] = dt
+        for r, di, dt, gi, ai in zip(rows, diag_img, diag_txt, g, argmax):
+            r.update(diag_img_rms=di, diag_txt_cosdist=dt, stage=stage, g=float(gi), argmax=int(ai),
+                     flipped=bool(int(ai) != self._truth_idx))
         return rows
 
 
@@ -827,10 +835,11 @@ class VLMBoundaryTester(SMOO):
                         indent=2,
                     )
 
-        try:
-            self._save_min_cross(run_dir, target_classes, answer_suffix)
-        except Exception as exc:  # noqa: BLE001 -- diagnostic artefact only
-            logger.warning("could not save min_cross: %s", exc)
+        stages = self._save_stage_outputs(run_dir)
+        if self._extra_rows:
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+            pq.write_table(pa.Table.from_pylist(self._extra_rows), run_dir / "canonical_trace.parquet")
 
         seed.image.save(run_dir / "origin.png")
         try:
@@ -846,6 +855,9 @@ class VLMBoundaryTester(SMOO):
         )
         if getattr(self, "_anchor_eval", None):
             stats.update(self._anchor_eval)
+        stats.update(stages, truth=scored_categories[self._truth_idx], truth_idx=self._truth_idx,
+                     margin="kway: lp[truth] - max over the other options",
+                     search_calls=self._eval_counter, extra_calls=len(self._extra_rows))
         stats["run_meta"] = run_meta(self._config)
         stats["config_snapshot"] = config_snapshot(self._config)
         with open(run_dir / "stats.json", "w") as f:
