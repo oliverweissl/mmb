@@ -125,10 +125,10 @@ def figure_pareto(runs: pd.DataFrame, title: str | None = None, axes=None, sel: 
             mx, my = gg.closest.median(), gg.cos.median()
             ax.scatter([mx], [my], s=20, color=c, edgecolor="white", lw=0.6, zorder=5)
             ks = ",".join(str(k) for k in sorted(g[g.weight == w].step.unique()))
-            lab = f"Iter {ks}: $w={w:g}$"
+            lab = f"$w={w:g}$"
             if sel and sel.get(ch) == w:
-                lab = r"{\boldmath\textbf{" + lab + "}}"  # the adopted weight of this channel
-            meds.append((mx, my, lab, 0.8 * base))  # labels in one readable shade
+                lab = r"{\boldmath$w=" + f"{w:g}" + "$}"  # the adopted weight of this channel
+            meds.append((mx, my, lab, "black"))
         ax.axvline(1.0, color="0.3", lw=0.8, ls="--")
         ax.axhline(rq0.COS_MIN, color="0.3", lw=0.8, ls="--")
         ax.set_xticks([0, 0.5, 1, 2], ["0", "0.5", "1", "2"])
@@ -168,8 +168,7 @@ def _place_labels(fig, ax, meds) -> None:
             t = ax.annotate(s, (x, y), xytext=(dx, dy), textcoords="offset points", fontsize=6.5, color=c,
                             ha="left" if dx > 0.5 else ("right" if dx < -0.5 else "center"),
                             va="bottom" if dy > 0.5 else ("top" if dy < -0.5 else "center"),
-                            zorder=6, bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.75),
-                            arrowprops=dict(arrowstyle="-|>", mutation_scale=6, color=c, lw=0.6, shrinkA=0, shrinkB=3))
+                            zorder=6, arrowprops=dict(arrowstyle="-|>", mutation_scale=6, color="0.3", lw=0.5, shrinkA=0, shrinkB=3))
             t.update_positions(r)
             bb = Text.get_window_extent(t, r)  # the text alone: Annotation's extent includes the leader line
             box = (bb.x0, bb.y0, bb.x1, bb.y1)
@@ -383,6 +382,8 @@ def macros(runs: pd.DataFrame, steps: pd.DataFrame, T: pd.DataFrame, sel: pd.Ser
     for name, r in alt.items():
         m.update({f"RQZero{name}Pair": f"({r.w_img:g},{r.w_txt:g})", f"RQZero{name}Eff": f(r.eff_mean),
                   f"RQZero{name}Real": f(r.real_mean), f"RQZero{name}Score": f(r.score), f"RQZero{name}BF": f(r.bf01, 1)})
+    traj = lambda c: r"\ensuremath{" + r" \rightarrow ".join(f"{w:g}" for w in steps.sort_values("step")[c]) + "}"
+    m.update({"RQZeroTrajImg": traj("w_img"), "RQZeroTrajTxt": traj("w_txt")})
     m.update({"RQZeroBFMin": f"{BF_MIN:g}", "RQZeroBalancedFreq": str(int(T.balanced_freq.sum())),
               "RQZeroWilcoxonPSel": f(sel.p_wilcoxon)})
     return m
