@@ -299,7 +299,10 @@ def _matrix_panel(ax, T: pd.DataFrame, sel: pd.Series):
     better), number = BF01. Unbalanced pairs: white and hatched, no number. Heavy outline: the adopted pair."""
     from matplotlib.colors import LinearSegmentedColormap
     from matplotlib.patches import Rectangle
-    wi, wt = sorted(T.w_img.unique()), sorted(T.w_txt.unique())
+    # rows and columns in the order the binary search tested the weights (step 1 first)
+    run = T.dropna(subset=["step"]).sort_values("step")
+    wi = list(dict.fromkeys(run.w_img)) + sorted(set(T.w_img) - set(run.w_img))
+    wt = list(dict.fromkeys(run.w_txt)) + sorted(set(T.w_txt) - set(run.w_txt))
     piv = lambda v: T.pivot(index="w_img", columns="w_txt", values=v).loc[wi, wt].to_numpy()
     S, BF, Bal = piv("score"), piv("bf01"), piv("balanced").astype(bool)
     vmax = np.ceil(S[Bal].max() * 10) / 10
@@ -318,9 +321,9 @@ def _matrix_panel(ax, T: pd.DataFrame, sel: pd.Series):
     ax.set_xlim(-.5, len(wt) - .5)
     ax.set_ylim(-.5, len(wi) - .5)
     ax.set_box_aspect(1)
-    ax.set_xlabel(r"$w_\mathrm{txt}$")
-    ax.set_ylabel(r"$w_\mathrm{img}$")
-    ax.yaxis.set_label_coords(-0.2, 0.5)
+    ax.set_xlabel(r"$w_\mathrm{txt}$ (search order $\rightarrow$)")
+    ax.set_ylabel(r"$w_\mathrm{img}$ (search order $\rightarrow$)")
+    ax.yaxis.set_label_coords(-0.3, 0.5)
     ax.set_title("weight pairs", fontsize=9)
     ax.tick_params(length=0)
     for sp in ax.spines.values():
