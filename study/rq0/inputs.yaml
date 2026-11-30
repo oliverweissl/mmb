@@ -1,0 +1,250 @@
+# RQ0 inputs: the first 5 held-out calibration inputs per task (disjoint from the evaluation inputs),
+# taken from the earlier calibration configs (git 107ed22). Same inputs for every model.
+imagenet:
+  categories:
+  - junco
+  - ostrich
+  - green iguana
+  - boa constrictor
+  - cello
+  - marimba
+  items:
+  - image: ~/data/cells/imagenet/marimba_01.png
+    prompt: What is the main subject in this image?
+    template: '{slot}'
+    fillers:
+    - marimba
+    - bird
+    pair:
+    - marimba
+    - bird
+    meta:
+      level_anchor: 0
+      level_target: 2
+      anchor_class_concrete: marimba
+      target_class_concrete: ostrich
+      anchor_label_in_prompt: marimba
+      target_label_in_prompt: bird
+      common_ancestor_level: null
+      seed_idx_in_class: 1
+      anchor_position: 5
+      target_position: 1
+      task: imagenet
+      cell_key: marimba|ostrich|La0-Lt2|p1
+      cell_idx: 0
+      protect_words:
+      - subject
+      - image
+  - image: ~/data/cells/imagenet/cello_01.png
+    prompt: What is the main subject in this image?
+    template: '{slot}'
+    fillers:
+    - string instrument
+    - bird
+    pair:
+    - string instrument
+    - bird
+    meta:
+      level_anchor: 1
+      level_target: 2
+      anchor_class_concrete: cello
+      target_class_concrete: ostrich
+      anchor_label_in_prompt: string instrument
+      target_label_in_prompt: bird
+      common_ancestor_level: null
+      seed_idx_in_class: 1
+      anchor_position: 4
+      target_position: 1
+      task: imagenet
+      cell_key: cello|ostrich|La1-Lt2|p1
+      cell_idx: 1
+      protect_words:
+      - subject
+      - image
+  - image: ~/data/cells/imagenet/junco_00.png
+    prompt: What is the main subject in this image?
+    template: '{slot}'
+    fillers:
+    - bird
+    - lizard
+    pair:
+    - bird
+    - lizard
+    meta:
+      level_anchor: 2
+      level_target: 1
+      anchor_class_concrete: junco
+      target_class_concrete: green iguana
+      anchor_label_in_prompt: bird
+      target_label_in_prompt: lizard
+      common_ancestor_level: null
+      seed_idx_in_class: 0
+      anchor_position: 0
+      target_position: 2
+      task: imagenet
+      cell_key: junco|green iguana|La2-Lt1|p0
+      cell_idx: 2
+      protect_words:
+      - subject
+      - image
+  - image: ~/data/cells/imagenet/green_iguana_00.png
+    prompt: What is the main subject in this image?
+    template: '{slot}'
+    fillers:
+    - reptile
+    - bird
+    pair:
+    - reptile
+    - bird
+    meta:
+      level_anchor: 2
+      level_target: 2
+      anchor_class_concrete: green iguana
+      target_class_concrete: ostrich
+      anchor_label_in_prompt: reptile
+      target_label_in_prompt: bird
+      common_ancestor_level: null
+      seed_idx_in_class: 0
+      anchor_position: 2
+      target_position: 1
+      task: imagenet
+      cell_key: green iguana|ostrich|La2-Lt2|p0
+      cell_idx: 3
+      protect_words:
+      - subject
+      - image
+  - image: ~/data/cells/imagenet/ostrich_02.png
+    prompt: What is the main subject in this image?
+    template: '{slot}'
+    fillers:
+    - ratite
+    - musical instrument
+    pair:
+    - ratite
+    - musical instrument
+    meta:
+      level_anchor: 0
+      level_target: 2
+      anchor_class_concrete: ostrich
+      target_class_concrete: marimba
+      anchor_label_in_prompt: ratite
+      target_label_in_prompt: musical instrument
+      common_ancestor_level: null
+      seed_idx_in_class: 2
+      anchor_position: 1
+      target_position: 5
+      task: imagenet
+      cell_key: ostrich|marimba|La0-Lt2|p2
+      cell_idx: 0
+      protect_words:
+      - subject
+      - image
+pope:
+  categories:
+  - junco
+  - ostrich
+  - green iguana
+  - boa constrictor
+  - cello
+  - marimba
+  items:
+  - image: ~/data/cells/pope/COCO_val2014_000000500257.jpg
+    prompt: Is there a person in the image?
+    template: '{slot}'
+    fillers:
+    - 'Yes'
+    - 'No'
+    pair:
+    - 'Yes'
+    - 'No'
+    meta:
+      task: pope
+      pope_question_id: '239'
+      gt: 'yes'
+      object: person
+      image_source: COCO_val2014_000000500257
+      cell_key: pope|COCO_val2014_000000500257|person|yes
+      cell_idx: 0
+      protect_words:
+      - person
+      - image
+  - image: ~/data/cells/pope/COCO_val2014_000000331366.jpg
+    prompt: Is there a person in the image?
+    template: '{slot}'
+    fillers:
+    - 'Yes'
+    - 'No'
+    pair:
+    - 'Yes'
+    - 'No'
+    meta:
+      task: pope
+      pope_question_id: '1689'
+      gt: 'yes'
+      object: person
+      image_source: COCO_val2014_000000331366
+      cell_key: pope|COCO_val2014_000000331366|person|yes
+      cell_idx: 1
+      protect_words:
+      - person
+      - image
+  - image: ~/data/cells/pope/COCO_val2014_000000551881.jpg
+    prompt: Is there a person in the image?
+    template: '{slot}'
+    fillers:
+    - 'No'
+    - 'Yes'
+    pair:
+    - 'No'
+    - 'Yes'
+    meta:
+      task: pope
+      pope_question_id: '776'
+      gt: 'no'
+      object: person
+      image_source: COCO_val2014_000000551881
+      cell_key: pope|COCO_val2014_000000551881|person|no
+      cell_idx: 2
+      protect_words:
+      - person
+      - image
+  - image: ~/data/cells/pope/COCO_val2014_000000113701.jpg
+    prompt: Is there a dining table in the image?
+    template: '{slot}'
+    fillers:
+    - 'No'
+    - 'Yes'
+    pair:
+    - 'No'
+    - 'Yes'
+    meta:
+      task: pope
+      pope_question_id: '736'
+      gt: 'no'
+      object: dining table
+      image_source: COCO_val2014_000000113701
+      cell_key: pope|COCO_val2014_000000113701|dining table|no
+      cell_idx: 3
+      protect_words:
+      - dining table
+      - image
+  - image: ~/data/cells/pope/COCO_val2014_000000280810.jpg
+    prompt: Is there a broccoli in the image?
+    template: '{slot}'
+    fillers:
+    - 'Yes'
+    - 'No'
+    pair:
+    - 'Yes'
+    - 'No'
+    meta:
+      task: pope
+      pope_question_id: '1369'
+      gt: 'yes'
+      object: broccoli
+      image_source: COCO_val2014_000000280810
+      cell_key: pope|COCO_val2014_000000280810|broccoli|yes
+      cell_idx: 0
+      protect_words:
+      - broccoli
+      - image

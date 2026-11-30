@@ -3,7 +3,8 @@ __pycache__/
 .pytest_cache/
 runs/
 results/
-study/
+study/*
+!study/rq0/
 AGENTS.md
 CLAUDE.md
 .seedbank/

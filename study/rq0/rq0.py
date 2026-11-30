@@ -1,0 +1,219 @@
+"""RQ0 operator calibration: configs per binary-search step, per-run summary, next weights (driven by RQ0.sh).
+
+Each step runs MMBA once image-only (weight w_img) and once text-only (weight w_txt) on the same held-out inputs for
+every model. Effectiveness of a run = closest approach 1 - min_k g_k / g_0 (>= 1: the answer flipped). Realism = cosine
+of the input at the closest approach to the original, OpenCLIP ViT-bigG/14 image or text embeddings (VLTest's filter
+model, threshold 0.90). A channel is realistic at a weight when its median cosine is >= 0.90. Each weight is bisected
+on [1, 5] (step 1 tests 1, step 2 tests 5, then the midpoint between the largest realistic and the smallest
+unrealistic weight). After at least MIN_STEPS steps, stop when both channels are realistic and equally effective
+(paired Wilcoxon p > 0.05); else after MAX_STEPS take the Pareto-best step (realism, balance).
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import glob
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yaml
+
+HERE = Path(__file__).resolve().parent
+ROOT = Path(os.environ.get("RQ0_ROOT", "runs/RQ0"))
+SUTS = {"qwen": "Qwen/Qwen3.5-4B", "internvl": "OpenGVLab/InternVL3_5-4B-HF",
+        "ministral": "mistralai/Ministral-3-3B-Instruct-2512"}
+CHANNELS = {"image": "image_only", "text": "text_only"}
+W_LO, W_HI, COS_MIN, ALPHA = 1.0, 5.0, 0.90, 0.05
+MAX_STEPS = int(os.environ.get("RQ0_MAX_STEPS", 7))
+MIN_STEPS = min(int(os.environ.get("RQ0_MIN_STEPS", 5)), MAX_STEPS)  # 1 and 5 are always tested
+CLIP = ("ViT-bigG-14", "laion2b_s39b_b160k")
+BASE = {"device": "cuda", "cache_dirs": ["~/.cache/imagenet"], "generations": 30, "pop_size": 50, "seed": 0,
+        "image": {"backend": "vqgan_latent", "preset": "f8-16384", "decode_batch_size": 1,
+                  "latent": {"basis": "dct", "d": 16, "m_max": 0.2}},
+        "text": {"d": 16, "m_max": 1.0},
+        "optimizer": {"algorithm": "mmba", "proximity_only": True, "mmba": {"eps": 0.001, "tau": 0.0}}}
+
+
+def step_dir(k: int) -> Path:
+    return ROOT / f"step{k}"
+
+
+def write_configs(k: int, w_img: float, w_txt: float, generations: int | None = None,
+                  pop_size: int | None = None, n_items: int | None = None) -> list[Path]:
+    """One config per (model, task, channel); every config holds the task's inputs."""
+    inputs = yaml.safe_load((HERE / "inputs.yaml").read_text())
+    out = []
+    for sut, model_id in SUTS.items():
+        for task, spec in inputs.items():
+            for ch, modality in CHANNELS.items():
+                c = copy.deepcopy(BASE)
+                name = f"RQ0_s{k}_{task}_{sut}_{ch}"
+                c.update(name=name, save_dir=str(step_dir(k) / "runs" / task / sut / ch), modality=modality,
+                         categories=spec["categories"], sut={"model_id": model_id, "batched_scoring": False},
+                         seeds={"mode": "slot_items", "slot_items": {"items": spec["items"][:n_items]}},
+                         tags={"exp_id": "RQ0", "step": str(k), "task": task, "sut": sut, "channel": ch})
+                c["image"]["latent"]["w_img"] = float(w_img)
+                c["text"]["w_txt"] = float(w_txt)
+                c["generations"] = generations or c["generations"]
+                c["pop_size"] = pop_size or c["pop_size"]
+                p = step_dir(k) / "configs" / f"{sut}__{task}__{ch}.yaml"
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(yaml.safe_dump(c, sort_keys=False, allow_unicode=True))
+                out.append(p)
+    (step_dir(k) / "weights.json").write_text(json.dumps({"step": k, "w_img": w_img, "w_txt": w_txt}))
+    return out
+
+
+def closest_approach(run: Path) -> dict:
+    """Effectiveness of one run and its closest-approach input (genotype, question)."""
+    s = json.loads((run / "stats.json").read_text())
+    t = pd.read_parquet(run / "trace.parquet")
+    a, b = s["target_classes"]
+    lp = np.stack(t["logprobs"].to_numpy())
+    g = (lp[:, a] - lp[:, b]) * np.sign(s["anchor_g"])
+    i = int(np.argmin(g))
+    return {"stats": s, "g0": abs(s["anchor_g"]), "g_min": float(g[i]), "closest": 1.0 - float(g[i]) / abs(s["anchor_g"]),
+            "crossed": bool((g < 0).any()), "genotype": np.asarray(t["genotype"].iloc[i], float),
+            "text": t["decoded_text"].iloc[i], "evals": len(t)}
+
+
+class Realism:
+    """OpenCLIP ViT-bigG/14 cosine (VLTest's filter model) for images and texts."""
+
+    def __init__(self, device: str = "cuda") -> None:
+        import open_clip
+        import torch
+        self.torch, self.device = torch, device
+        self.model, _, self.pre = open_clip.create_model_and_transforms(*CLIP, device=device, precision="fp16")
+        self.tok = open_clip.get_tokenizer(CLIP[0])
+        self.model.eval()
+
+    def _cos(self, a, b) -> float:
+        a, b = a / a.norm(dim=-1, keepdim=True), b / b.norm(dim=-1, keepdim=True)
+        return float((a * b).sum())
+
+    def image(self, x, y) -> float:
+        with self.torch.no_grad():
+            f = self.model.encode_image(self.torch.stack([self.pre(x), self.pre(y)]).to(self.device).half())
+        return self._cos(f[0], f[1])
+
+    def text(self, x: str, y: str) -> float:
+        with self.torch.no_grad():
+            f = self.model.encode_text(self.tok([x, y]).to(self.device))
+        return self._cos(f[0], f[1])
+
+
+def summarise(k: int) -> pd.DataFrame:
+    """runs.csv of step k: one row per (task, model, channel, input)."""
+    from PIL import Image
+    from mmb.manipulators.image.config import ImageConfig
+    from mmb.manipulators.image.latent import LatentImageConfig, LatentImageManipulator
+    w = json.loads((step_dir(k) / "weights.json").read_text())
+    real = Realism()
+    img = LatentImageManipulator.from_config("cuda", ImageConfig(latent=LatentImageConfig(w_img=w["w_img"])))
+    rows = []
+    for st in sorted(glob.glob(str(step_dir(k) / "runs" / "*" / "*" / "*" / "*" / "stats.json"))):
+        run = Path(st).parent
+        task, sut, ch = run.parts[-4:-1]
+        r = closest_approach(run)
+        s = r["stats"]
+        item = s["config_snapshot"]["seeds"]["slot_items"]["items"][s["seed_idx"]]
+        if ch == "image":
+            ctx = img.prepare(Image.open(Path(item["image"]).expanduser()))
+            cos = real.image(ctx.reconstruction, img.apply(ctx, r["genotype"][slice(*s["image_slice"])]))
+        else:
+            cos = real.text(item.get("prompt") or s["prompt_template"], r["text"])
+        rows.append(dict(step=k, task=task, sut=sut, channel=ch, weight=w["w_img" if ch == "image" else "w_txt"], input=s["seed_idx"],
+                         crossed=r["crossed"], closest=r["closest"], g0=r["g0"], g_min=r["g_min"], cos=cos,
+                         text=r["text"], evals=r["evals"], run=str(run)))
+    df = pd.DataFrame(rows)
+    df.to_csv(step_dir(k) / "runs.csv", index=False)
+    return df
+
+
+def step_row(df: pd.DataFrame) -> dict:
+    """Balance and realism of one step (paired by task, model and input)."""
+    from scipy.stats import wilcoxon
+    p = df.pivot_table(index=["task", "sut", "input"], columns="channel", values="closest")
+    d = (p["image"] - p["text"]).dropna()
+    pw = 1.0 if (d == 0).all() else float(wilcoxon(p.loc[d.index, "image"], p.loc[d.index, "text"]).pvalue)
+    out = {"step": int(df.step.iloc[0]), "pairs": len(d), "p_wilcoxon": pw}
+    for ch, g in df.groupby("channel"):
+        out.update({("w_img" if ch == "image" else "w_txt"): float(g.weight.iloc[0]), f"{ch}_cr": float(g.crossed.mean()),
+                    f"{ch}_closest_med": float(g.closest.median()), f"{ch}_cos_med": float(g.cos.median())})
+    out["realistic"] = bool(out["image_cos_med"] >= COS_MIN and out["text_cos_med"] >= COS_MIN)
+    out["balanced"] = bool(pw > ALPHA)
+    return out
+
+
+def bisect(tested: dict[float, bool]) -> float | None:
+    """Next weight from {weight: realistic}: None when the interval is closed (nothing new to test)."""
+    if W_LO not in tested:
+        return W_LO
+    if W_HI not in tested:
+        return W_HI
+    ok = [x for x, r in tested.items() if r]
+    lo = max(ok) if ok else W_LO
+    bad = [x for x, r in tested.items() if not r and x > lo]
+    if not ok or not bad:  # 1 already unrealistic, or 5 still realistic: the bound is the answer
+        return None
+    return (lo + min(bad)) / 2
+
+
+def next_step() -> dict:
+    """Append every summarised step to steps.csv and decide: next weights, or the adopted ones."""
+    steps = [step_row(pd.read_csv(f)) for f in sorted(glob.glob(str(ROOT / "step*" / "runs.csv")),
+                                                       key=lambda f: int(Path(f).parent.name[4:]))]
+    if not steps:
+        return {"done": False, "step": 1, "w_img": W_LO, "w_txt": W_LO}
+    S = pd.DataFrame(steps)
+    S.to_csv(ROOT / "steps.csv", index=False)
+    last = steps[-1]
+    if len(steps) >= MIN_STEPS and last["realistic"] and last["balanced"]:
+        return {"done": True, "reason": "realistic and balanced", **_pick(last)}
+    nxt = {ch: bisect({r[f"w_{ch}"]: r[f"{c}_cos_med"] >= COS_MIN for r in steps})
+           for ch, c in (("img", "image"), ("txt", "text"))}
+    if len(steps) >= MAX_STEPS or (len(steps) >= MIN_STEPS and all(v is None for v in nxt.values())):
+        return {"done": True, "reason": "pareto", **_pick(_pareto(S))}
+    return {"done": False, "step": len(steps) + 1,
+            **{f"w_{ch}": (v if v is not None else last[f"w_{ch}"]) for ch, v in nxt.items()}}
+
+
+def _pareto(S: pd.DataFrame) -> dict:
+    """Pareto front over steps on (min channel realism, balance p); the most balanced realistic step, else the most
+    realistic one."""
+    S = S.assign(real=S[["image_cos_med", "text_cos_med"]].min(axis=1))
+    front = S[[not ((S.real >= r.real) & (S.p_wilcoxon >= r.p_wilcoxon) & ((S.real > r.real) | (S.p_wilcoxon > r.p_wilcoxon))).any()
+               for r in S.itertuples()]]
+    ok = front[front.real >= COS_MIN]
+    return (ok.sort_values("p_wilcoxon").iloc[-1] if len(ok) else front.sort_values("real").iloc[-1]).to_dict()
+
+
+def _pick(r: dict) -> dict:
+    return {"adopted_step": int(r["step"]), "w_img": float(r["w_img"]), "w_txt": float(r["w_txt"])}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("configs"); c.add_argument("step", type=int); c.add_argument("w_img", type=float)
+    c.add_argument("w_txt", type=float); c.add_argument("--generations", type=int); c.add_argument("--pop-size", type=int)
+    c.add_argument("--n-items", type=int)
+    sub.add_parser("summarise").add_argument("step", type=int)
+    sub.add_parser("next")
+    a = ap.parse_args()
+    if a.cmd == "configs":
+        print("\n".join(map(str, write_configs(a.step, a.w_img, a.w_txt, a.generations, a.pop_size, a.n_items))))
+    elif a.cmd == "summarise":
+        print(summarise(a.step).groupby(["channel"])[["crossed", "closest", "cos"]].median())
+    else:
+        d = next_step()
+        (ROOT / "decision.json").write_text(json.dumps(d, indent=1))
+        print(int(d["done"]), d.get("step", 0), d["w_img"], d["w_txt"])
+
+
+if __name__ == "__main__":
+    main()
