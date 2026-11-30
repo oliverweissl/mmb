@@ -49,18 +49,8 @@ class MagnitudeStratifiedSampling(Sampling):
                 s = sp.block(b)
                 mag = sp.magnitude_mask[s]
                 idx = np.arange(s.start, s.stop)
-                if b == "image":
-                    v = rng.standard_normal(mag.sum())
-                    v = r[i] * np.sqrt(v.size) * v / max(np.linalg.norm(v), 1e-12)
-                    X[i, idx[mag]] = v
-                else:
-                    X[i, idx[mag]] = r[i]
-        choice = np.zeros(sp.n_var, bool)
-        for _, s in sp.blocks:
-            choice[s] = True
-        choice &= ~sp.magnitude_mask
-        if choice.any():
-            X[:, choice] = sp.xl[choice] + rng.random((n_samples, choice.sum())) * (sp.xu - sp.xl)[choice]
+                v = rng.standard_normal(mag.sum())
+                X[i, idx[mag]] = r[i] * np.sqrt(v.size) * v / max(np.linalg.norm(v), 1e-12)
         X = sp.sanitize(X)
         return X[rng.permutation(n_samples)]
 

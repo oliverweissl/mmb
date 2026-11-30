@@ -34,20 +34,12 @@ class GenotypeSpace:
     w_txt: float = 1.0
 
     @classmethod
-    def contract(cls, d_img: int, text: bool = True, w_img: float = 1.0,
+    def contract(cls, d_img: int, d_txt: int = 16, w_img: float = 1.0,
                  w_txt: float = 1.0) -> "GenotypeSpace":
-        """The C2 contract: ``[c (d_img) | t, u]``; ``text=False`` drops the text block."""
-        d_txt = 2 if text else 0
+        """The contract: ``[c_img (d_img) | c_txt (d_txt)]``, every gene in [-1, 1]; d_txt = 0 drops the text block."""
         n = d_img + d_txt
-        xl = np.concatenate([-np.ones(d_img), np.zeros(d_txt)])
-        xu = np.ones(n)
-        mag = np.zeros(n, bool); mag[:d_img] = True
-        opn = np.zeros(n, bool)
-        if text:
-            mag[d_img] = True      # t
-            opn[d_img + 1] = True  # u in [0, 1)
-        return cls(xl, xu, slice(0, d_img), slice(d_img, n), mag, opn, None,
-                   float(w_img), float(w_txt))
+        return cls(-np.ones(n), np.ones(n), slice(0, d_img), slice(d_img, n), np.ones(n, bool), np.zeros(n, bool),
+                   None, float(w_img), float(w_txt))
 
     @classmethod
     def from_manipulator(cls, m) -> "GenotypeSpace":
@@ -65,14 +57,8 @@ class GenotypeSpace:
         im, tx = _as_slice(m.image_slice), _as_slice(m.text_slice)
         mag = getattr(m, "magnitude_mask", None)
         opn = getattr(m, "upper_open", None)
-        if mag is None:
-            mag = np.zeros(n, bool); mag[im] = True
-            if tx.stop > tx.start:
-                mag[tx.start] = True
-        if opn is None:
-            opn = np.zeros(n, bool)
-            if tx.stop - tx.start > 1:
-                opn[tx.start + 1:tx.stop] = True
+        mag = np.ones(n, bool) if mag is None else mag
+        opn = np.zeros(n, bool) if opn is None else opn
         return cls(xl, xu, im, tx, np.asarray(mag, bool), np.asarray(opn, bool),
                    getattr(m, "scale", None), float(getattr(m, "w_img", 1.0)),
                    float(getattr(m, "w_txt", 1.0)))
@@ -120,7 +106,7 @@ class GenotypeSpace:
         return out
 
     def block_magnitude(self, g: NDArray, name: str) -> NDArray[np.float64] | float:
-        """Weighted: image w_img * RMS(c); text w_txt * mean of the magnitude genes (t)."""
+        """Weighted RMS of the block: w_img * RMS(c_img), w_txt * RMS(c_txt)."""
         g = np.asarray(g, dtype=np.float64)
         s = self.block(name)
         if s.stop <= s.start:
@@ -129,9 +115,7 @@ class GenotypeSpace:
         v = g[..., s][..., mask]
         if v.shape[-1] == 0:
             return np.zeros(g.shape[:-1]) if g.ndim > 1 else 0.0
-        if name == IMAGE:
-            return self.w_img * np.sqrt(np.mean(v ** 2, axis=-1))
-        return self.w_txt * np.mean(np.abs(v), axis=-1)
+        return (self.w_img if name == IMAGE else self.w_txt) * np.sqrt(np.mean(v ** 2, axis=-1))
 
     def magnitude(self, g: NDArray) -> NDArray[np.float64] | float:
         """L2 norm of the weighted block magnitudes."""

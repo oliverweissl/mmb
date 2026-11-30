@@ -1,108 +1,74 @@
-"""Continuous text block: two genes (t, u) pick a question from the validated pool question_pool.json (next to this file)."""
+"""Continuous text block: the question's SONAR sentence embedding (Duquenne et al., 2023; 1024-d) moves along d fixed
+orthonormal directions and the SONAR decoder turns it back into a question, mirroring the latent image block
+(2026-11-29). HuggingFace ports: cointegrated/SONAR_200_text_encoder, raxtemur/SONAR_200_text_decoder (CC-BY-NC 4.0)."""
 from __future__ import annotations
 
-import json
 import logging
-import math
-from dataclasses import dataclass, field
-from functools import lru_cache
-from pathlib import Path
-from typing import Any
+import re
+from dataclasses import dataclass
 
 import numpy as np
+import torch
 from numpy.typing import NDArray
 
+from mmb import distlock
+
 logger = logging.getLogger(__name__)
-POOL = str(Path(__file__).with_name("question_pool.json"))
-DEFAULT_N_BANDS = 20
-PROFILES = ("question_pool_only", "noop")    # noop: no text genes (set by mmb/pipeline/config.py for modality image_only)
-
-
-@dataclass(frozen=True)
-class TextCompositeConfig:
-    """Text profile (question_pool_only | noop) and per-operator overrides ({question_pool: {w_txt}})."""
-
-    profile: str | None = "question_pool_only"
-    overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
+ENCODER, DECODER, LANG = "cointegrated/SONAR_200_text_encoder", "raxtemur/SONAR_200_text_decoder", "eng_Latn"
+DIM = 1024
 
 
 @dataclass(frozen=True)
 class TextConfig:
-    """Text manipulator settings."""
+    """Latent text block: d directions (0 = no text genes, image_only), edit radius m_max * |e0|, weight w_txt."""
 
-    spacy_model: str = "en_core_web_sm"
-    composite: TextCompositeConfig = field(default_factory=TextCompositeConfig)
+    d: int = 16
+    m_max: float = 1.0
+    w_txt: float = 1.0
+    max_new_tokens: int = 48
+    batch_size: int = 64
+    basis_seed: int = 0
 
-
-@lru_cache(maxsize=4)
-def load_pool(path: str) -> dict:
-    """The parsed pool file (cached)."""
-    p = Path(path)
-    if not p.exists():
-        raise FileNotFoundError(f"question pool {path} missing")
-    return json.loads(p.read_text())
-
-
-def select_index(distances, t: float, u: float, *, w_txt: float, d_max: float, n_bands: int = DEFAULT_N_BANDS) -> int:
-    """Pure mapping (t, u) -> index into `distances` (sorted ascending, distances[0] = 0 = the original)."""
-    d = np.asarray(distances, dtype=np.float64)
-    if d.size == 0:
-        raise ValueError("empty pool (needs at least the original)")
-    t = float(t)
-    if not math.isfinite(t) or t <= 0.0 or d.size == 1:
-        return 0
-    if d_max <= 0 or n_bands < 1:
-        raise ValueError(f"d_max must be > 0 and n_bands >= 1, got {d_max}, {n_bands}")
-    h = float(d_max) / int(n_bands)
-    target = float(w_txt) * t * float(d_max)
-    band = np.floor(d / h + 1e-12).astype(np.int64)
-    occupied = np.unique(band)                      # ascending
-    lo, hi = occupied * h, (occupied + 1) * h
-    gap = np.where(target < lo, lo - target, np.where(target >= hi, target - hi, 0.0))
-    k = int(occupied[int(np.argmin(gap))])          # argmin returns the first (lowest) band on ties
-    members = np.flatnonzero(band == k)             # already in distance order
-    u = min(max(float(u) if math.isfinite(float(u)) else 0.0, 0.0), np.nextafter(1.0, 0.0))
-    return int(members[min(int(u * members.size), members.size - 1)])
+    def __post_init__(self) -> None:
+        if self.d < 0 or self.m_max <= 0 or self.w_txt < 0:
+            raise ValueError(f"text needs d >= 0, m_max > 0, w_txt >= 0; got {self.d}, {self.m_max}, {self.w_txt}")
 
 
 def scale(genes, lam: float) -> NDArray[np.float64]:
-    """Text block of scale(g, lam): t -> lam * t (clipped to [0, 1]), u unchanged."""
-    g = np.array(genes, dtype=np.float64, copy=True)
-    if g.size:
-        g[0] = min(max(lam * g[0], 0.0), 1.0)
-    return g
+    """Text block of scale(g, lam): c -> lam * c."""
+    return np.asarray(genes, dtype=np.float64) * float(lam)
+
+
+def keeps_words(text: str, words) -> bool:
+    """Every protected word still occurs as a whole word (case-insensitive)."""
+    return all(re.search(rf"\b{re.escape(w)}\b", text, re.IGNORECASE) for w in words)
 
 
 @dataclass(frozen=True)
 class TextContext:
-    """Per-seed state: texts[0] is the stripped original (d = 0), texts[1:] the pool sorted by distance."""
+    """Per-seed state: the question, its embedding e0, the basis (d, 1024) and the words that must stay."""
 
     text: str
-    tokens: tuple[str, ...]
-    pos_tags: tuple[str, ...]
-    texts: tuple[str, ...]
-    distances: tuple[float, ...]
-    op_order: tuple[str, ...]           # ("question_pool",), or () for profile noop
+    e0: torch.Tensor
+    e0_norm: float
+    basis: torch.Tensor
+    protect: tuple[str, ...] = ()
 
     @property
     def genotype_dim(self) -> int:
-        return 2 if len(self.texts) > 1 else 0
-
-    @property
-    def op_gene_dims(self) -> tuple[int, ...]:
-        return (self.genotype_dim,) if self.op_order else ()
+        return int(self.basis.shape[0])
 
     @property
     def is_continuous(self) -> bool:
-        return self.genotype_dim > 0
+        return True
 
     @property
     def gene_bounds(self) -> NDArray:
-        return np.array([1.0, 1.0]) if self.genotype_dim else np.empty(0, dtype=np.int64)
+        return np.full(self.genotype_dim, 2, dtype=np.int64)
 
     @property
     def xl(self) -> NDArray[np.float64]:
-        return np.zeros(self.genotype_dim)
+        return -np.ones(self.genotype_dim)
 
     @property
     def xu(self) -> NDArray[np.float64]:
@@ -110,76 +76,93 @@ class TextContext:
 
     @property
     def magnitude_mask(self) -> NDArray[np.bool_]:
-        return np.array([True, False]) if self.genotype_dim else np.empty(0, bool)
+        return np.ones(self.genotype_dim, bool)
 
     @property
     def upper_open(self) -> NDArray[np.bool_]:
-        return np.array([False, True]) if self.genotype_dim else np.empty(0, bool)
+        return np.zeros(self.genotype_dim, bool)
 
-    def zero_genotype(self) -> NDArray:
-        return np.zeros(self.genotype_dim, dtype=np.float64 if self.genotype_dim else np.int64)
+    def zero_genotype(self) -> NDArray[np.float64]:
+        return np.zeros(self.genotype_dim)
 
-    def random_genotype(self, rng: np.random.Generator) -> NDArray:
-        """Uniform (t, u) in [0, 1) (u upper-open)."""
-        return rng.random(2).astype(np.float64) if self.genotype_dim else np.empty(0, dtype=np.int64)
+    def random_genotype(self, rng: np.random.Generator) -> NDArray[np.float64]:
+        return rng.uniform(-1.0, 1.0, self.genotype_dim)
 
 
 class TextManipulator:
-    """Replaces the whole question by a pool member chosen by (t, u); pool=None disables the block."""
+    """e = e0 + w_txt * m_max * |e0| / sqrt(d) * (c @ B), decoded greedily by SONAR; c = 0 is the question."""
 
-    def __init__(self, nlp, pool: str | None = POOL, w_txt: float = 1.0) -> None:
-        self._nlp = nlp
-        self.pool = pool
-        self.w_txt = float(w_txt)
+    def __init__(self, config: TextConfig | None = None, device: str = "cpu") -> None:
+        self._cfg = config or TextConfig()
+        self._device = torch.device(device)
+        self.w_txt = float(self._cfg.w_txt)
+        self._tok = self._enc = self._dec = None
+        if self._cfg.d:
+            from transformers import AutoTokenizer, M2M100ForConditionalGeneration
+            from transformers.models.m2m_100.modeling_m2m_100 import M2M100Encoder
+            dt = torch.float16 if self._device.type == "cuda" else torch.float32
+            self._tok = AutoTokenizer.from_pretrained(ENCODER)  # same NLLB vocabulary as the decoder
+            self._tok.src_lang = LANG
+            self._enc = M2M100Encoder.from_pretrained(ENCODER, dtype=dt).to(self._device).eval()
+            self._dec = M2M100ForConditionalGeneration.from_pretrained(DECODER, dtype=dt)
+            self._dec.lm_head.weight = self._dec.model.shared.weight  # tied in SONAR; the port ships no lm_head
+            self._dec = self._dec.to(self._device).eval()
+        rng = np.random.default_rng(self._cfg.basis_seed)
+        q = np.linalg.qr(rng.standard_normal((DIM, max(self._cfg.d, 1))))[0][:, :self._cfg.d]
+        self._basis = torch.tensor(q.T.copy(), dtype=torch.float32, device=self._device)
 
     @classmethod
     def from_config(cls, text_config: TextConfig, device: str | None = None) -> "TextManipulator":
-        """Build from the text config (profile question_pool_only or noop)."""
-        import spacy
-        comp = text_config.composite
-        if comp.profile not in PROFILES:
-            raise KeyError(f"text profile {comp.profile!r} not in {PROFILES}")
-        ov = dict((comp.overrides or {}).get("question_pool", {}))
-        if set(ov) - {"w_txt"}:
-            raise ValueError(f"unsupported question_pool overrides {sorted(set(ov) - {'w_txt'})}")
-        nlp = spacy.load(text_config.spacy_model, disable=["ner", "parser", "lemmatizer"])
-        return cls(nlp, POOL if comp.profile == "question_pool_only" else None, float(ov.get("w_txt", 1.0)))
+        return cls(text_config, device or "cpu")
 
     @property
-    def d_max(self) -> float:
-        return float(load_pool(self.pool)["meta"]["d_max"])
+    def config(self) -> TextConfig:
+        return self._cfg
 
-    @property
-    def n_bands(self) -> int:
-        return int(load_pool(self.pool)["meta"].get("n_bands", DEFAULT_N_BANDS))
+    def embed(self, texts: list[str]) -> torch.Tensor:
+        """SONAR sentence embeddings (n, 1024): mean-pooled encoder states, float32."""
+        b = self._tok(texts, return_tensors="pt", padding=True).to(self._device)
+        with distlock.lock(str(self._device)), torch.no_grad():
+            h = self._enc(**b).last_hidden_state.float()
+        m = b.attention_mask.unsqueeze(-1).float()
+        return (h * m).sum(1) / m.sum(1)
 
     def prepare(self, text: str, exclude_words: frozenset[str] | None = None) -> TextContext:
-        """Tag the question (for the trace) and look up its pool; exclude_words is already applied in the pool."""
-        doc = self._nlp(text)
-        tok, pos = tuple(t.text for t in doc), tuple(t.pos_ for t in doc)
+        """exclude_words: words the edited question must keep (object noun, 'image')."""
         q = text.strip()
-        if self.pool is None:
-            return TextContext(text, tok, pos, (q,), (0.0,), ())
-        entry = load_pool(self.pool)["questions"].get(q)
-        if entry is None or not entry["pool"]:
-            logger.warning("no pool in %s for %r: text block off", self.pool, q)
-            return TextContext(text, tok, pos, (q,), (0.0,), ("question_pool",))
-        return TextContext(text, tok, pos, (q,) + tuple(x["text"] for x in entry["pool"]),
-                           (0.0,) + tuple(float(x["dist"]) for x in entry["pool"]), ("question_pool",))
+        e0 = self.embed([q])[0] if self._cfg.d else torch.zeros(DIM, device=self._device)
+        return TextContext(q, e0, float(e0.norm()), self._basis, tuple(sorted(exclude_words or ())))
 
-    def select(self, ctx: TextContext, genes) -> int:
-        """Pool index for genes (t, u)."""
-        return select_index(ctx.distances, float(genes[0]), float(genes[1]), w_txt=self.w_txt, d_max=self.d_max,
-                            n_bands=self.n_bands)
+    def decode(self, emb: torch.Tensor) -> list[str]:
+        """Greedy SONAR decoding of embeddings (n, 1024)."""
+        from transformers.modeling_outputs import BaseModelOutput
+        bos = self._tok.convert_tokens_to_ids(LANG)
+        out: list[str] = []
+        for s in range(0, len(emb), self._cfg.batch_size):
+            e = emb[s:s + self._cfg.batch_size].unsqueeze(1).to(self._dec.dtype)
+            with distlock.lock(str(self._device)), torch.no_grad():
+                ids = self._dec.generate(encoder_outputs=BaseModelOutput(last_hidden_state=e), forced_bos_token_id=bos,
+                                         max_new_tokens=self._cfg.max_new_tokens, max_length=None, num_beams=1,
+                                         do_sample=False)
+            out += self._tok.batch_decode(ids, skip_special_tokens=True)
+        return [" ".join(t.split()) for t in out]
 
-    def render(self, ctx: TextContext, genes) -> tuple[str, float]:
-        """(question, its distance d) for genes (t, u)."""
-        i = self.select(ctx, genes) if ctx.genotype_dim else 0
-        return ctx.texts[i], ctx.distances[i]
+    def apply_batch(self, ctx: TextContext, genotypes: NDArray) -> list[str]:
+        """Questions for genotypes (n, d); a decode that drops a protected word falls back to the question."""
+        G = np.atleast_2d(np.asarray(genotypes, dtype=np.float32))
+        if G.shape[1] != ctx.genotype_dim:
+            raise ValueError(f"text genotype length {G.shape[1]} != d = {ctx.genotype_dim}")
+        out = [ctx.text] * len(G)
+        idx = np.flatnonzero(np.any(G != 0, axis=1))
+        if idx.size and ctx.genotype_dim:
+            coef = self.w_txt * self._cfg.m_max * ctx.e0_norm / np.sqrt(ctx.genotype_dim)
+            C = torch.as_tensor(G[idx], device=self._device)
+            for i, t in zip(idx, self.decode(ctx.e0[None] + coef * (C @ ctx.basis))):
+                out[i] = t if keeps_words(t, ctx.protect) else ctx.text
+        return out
 
     def apply(self, ctx: TextContext, genes) -> str:
-        """The question for genes (t, u); the original text when t selects index 0 or the block is off."""
-        if len(genes) != ctx.genotype_dim:
-            raise ValueError(f"text genotype length {len(genes)} != expected {ctx.genotype_dim}")
-        i = self.select(ctx, genes) if ctx.genotype_dim else 0
-        return ctx.text if i == 0 else ctx.texts[i]
+        return self.apply_batch(ctx, np.asarray(genes)[None])[0]
+
+
+__all__ = ["TextConfig", "TextContext", "TextManipulator", "keeps_words", "scale"]

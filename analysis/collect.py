@@ -41,7 +41,6 @@ CONFIG_FILENAMES = (
     "resolved_config.json", "resolved_config.yaml", "run_config.json", "run_config.yaml",
 )
 META_KEYS = ("exp_id", "arm", "task", "sut", "cell_id", "rng_seed")
-POOL_PATH = Path(__file__).resolve().parents[1] / "mmb" / "manipulators" / "question_pool.json"
 
 
 def evaluate_trace(
@@ -278,23 +277,6 @@ def _read_json(p: Path) -> dict[str, Any] | None:
         return None
 
 
-_POOLS: dict[str, dict[str, dict[str, float]]] = {}
-
-
-def pool_distance(question: str | None, text: str | None, pool_path: Path | None = None) -> float:
-    """MiniLM distance of an edited question from the question pool (0 for the original, NaN when unknown)."""
-    if question is None or text is None:
-        return float("nan")
-    if text.strip() == question.strip():
-        return 0.0
-    key = str(Path(pool_path or POOL_PATH))
-    if key not in _POOLS:
-        P = _read_json(Path(key)) or {}
-        _POOLS[key] = {q: {x["text"]: float(x["dist"]) for x in e.get("pool", [])}
-                       for q, e in (P.get("questions") or {}).items()}
-    return float((_POOLS[key].get(question.strip()) or {}).get(text.strip(), float("nan")))
-
-
 def modality_of(mag_image: float, text_changed: bool | None) -> str | None:
     """image | text | joint | none for a crossing (image edited = mag_image > 0)."""
     if mag_image != mag_image or text_changed is None:
@@ -311,11 +293,11 @@ def block_magnitudes(genotype, stats: dict[str, Any]) -> tuple[float, float] | N
     (a, b), (c, d) = stats["image_slice"], stats["text_slice"]
     img, txt = g[int(a):int(b)], g[int(c):int(d)]
     mi = float(stats.get("w_img") or 1.0) * (float(np.linalg.norm(img) / np.sqrt(img.size)) if img.size else 0.0)
-    mt = float(stats.get("w_txt") or 1.0) * (float(txt[0]) if txt.size else 0.0)
+    mt = float(stats.get("w_txt") or 1.0) * (float(np.linalg.norm(txt) / np.sqrt(txt.size)) if txt.size else 0.0)
     return mi, mt
 
 
-def min_cross_columns(mc: dict[str, Any] | None, question: str | None, pool_path: Path | None = None,
+def min_cross_columns(mc: dict[str, Any] | None, question: str | None,
                       stats: dict[str, Any] | None = None) -> dict[str, Any]:
     """MIN_COLUMNS from a min_cross.json dict (budget-bound"""
     nan = float("nan")
@@ -335,7 +317,7 @@ def min_cross_columns(mc: dict[str, Any] | None, question: str | None, pool_path
         out.update(min_eval_idx=mc.get("eval_idx"),
                    magnitude=float(mc.get("magnitude", nan)), mag_image=float(mc.get("mag_image", nan)),
                    mag_text=float(mc.get("mag_text", nan)),
-                   min_text_d=pool_distance(question, text, pool_path), min_modality=modality_of(
+                   min_modality=modality_of(
                        float(mc.get("mag_image", nan)), changed))
     return out
 
@@ -364,7 +346,6 @@ def load_run(
     runs_root: Path | None = None,
     defaults: dict[str, Any] | None = None,
     epsilon: float = EPSILON,
-    pool_path: Path | None = None,
 ) -> dict[str, Any]:
     """One output row (a dict with :data:`COLUMNS`) for the run in *run_dir*."""
     run_dir = Path(run_dir)
@@ -416,7 +397,7 @@ def load_run(
     question = original_question(stats)
     row = {
         **meta,
-        **min_cross_columns(_read_json(run_dir / "min_cross.json"), question, pool_path, stats),
+        **min_cross_columns(_read_json(run_dir / "min_cross.json"), question, stats),
         **pair_columns(_read_json(run_dir / "boundary_pair.json")),
         "seed_idx": stats.get("seed_idx"),
         "algorithm": rm.get("algorithm") or _dig(cfg, "optimizer", "algorithm"),

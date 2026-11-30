@@ -1,4 +1,4 @@
-"""Multi-modal manipulator: one genotype = [image block | text block]."""
+"""Multi-modal manipulator: one genotype = [image block c | text block c], both continuous latent edits."""
 from __future__ import annotations
 
 import numpy as np
@@ -11,7 +11,7 @@ from .text import TextContext, TextManipulator, scale as text_scale
 
 
 class VLMManipulator(Manipulator):
-    """Renders a genotype into (image, question) with the image backend and the question-pool text block."""
+    """Renders a genotype into (image, question) with the latent image and latent text blocks."""
 
     def __init__(self, image_manipulator, text_manipulator: TextManipulator) -> None:
         self._image = image_manipulator
@@ -51,7 +51,7 @@ class VLMManipulator(Manipulator):
 
     @property
     def text_continuous(self) -> bool:
-        return self._text_ctx is not None and (self.text_dim == 0 or self._text_ctx.is_continuous)
+        return self._text_ctx is not None
 
     @property
     def is_continuous(self) -> bool:
@@ -68,13 +68,13 @@ class VLMManipulator(Manipulator):
     @property
     def xl(self) -> NDArray[np.float64]:
         img = np.asarray(self._image_ctx.xl, float) if hasattr(self._image_ctx, "xl") else np.zeros(self.image_dim)
-        return np.concatenate([img, self._text_ctx.xl if self.text_dim else np.empty(0)])
+        return np.concatenate([img, self._text_ctx.xl])
 
     @property
     def xu(self) -> NDArray[np.float64]:
         img = (np.asarray(self._image_ctx.xu, float) if hasattr(self._image_ctx, "xu")
                else np.asarray(self._image_ctx.gene_bounds, float) - 1.0)
-        return np.concatenate([img, self._text_ctx.xu if self.text_dim else np.empty(0)])
+        return np.concatenate([img, self._text_ctx.xu])
 
     @property
     def magnitude_mask(self) -> NDArray[np.bool_]:
@@ -85,7 +85,7 @@ class VLMManipulator(Manipulator):
         return np.concatenate([np.zeros(self.image_dim, bool), self._text_ctx.upper_open])
 
     def scale(self, g: NDArray, lam: float) -> NDArray[np.float64]:
-        """scale(g, lam): image block via the backend (default lam * c), text t -> lam * t."""
+        """scale(g, lam): image block via the backend (default lam * c), text c -> lam * c."""
         G = np.asarray(g, dtype=np.float64)
         one = G.ndim == 1
         G = np.atleast_2d(G).copy()
@@ -141,9 +141,8 @@ class VLMManipulator(Manipulator):
         img = weights[:, :self.image_dim]
         txt = weights[:, self.image_dim:]
         img = img.astype(np.float64) if self.image_continuous else img.astype(np.int64)
-        txt = txt.astype(np.float64) if self.text_continuous and self.text_dim else txt.astype(np.int64)
         images = self._image.apply_batch(self._image_ctx, img)
-        return images, [self._text.apply(self._text_ctx, txt[i]) for i in range(len(weights))]
+        return images, self._text.apply_batch(self._text_ctx, txt.astype(np.float64))
 
     def get_images(self, z):
         raise NotImplementedError("use manipulate()")

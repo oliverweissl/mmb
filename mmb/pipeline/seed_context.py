@@ -31,11 +31,10 @@ def build_context_meta(manipulator: VLMManipulator) -> dict[str, Any]:
     txt_ctx = manipulator.text_context
 
     text_meta = {
-        "text_original_tokens": list(txt_ctx.tokens),
-        "text_pos_tags": list(txt_ctx.pos_tags),
-        "text_op_order": list(txt_ctx.op_order),
-        "text_op_gene_dims": list(txt_ctx.op_gene_dims),
-        "text_gene_bounds": txt_ctx.gene_bounds.tolist(),
+        "text_backend": "sonar_latent",
+        "text_d": int(txt_ctx.genotype_dim),
+        "text_e0_norm": float(txt_ctx.e0_norm),
+        "text_protect": list(txt_ctx.protect),
     }
 
     if hasattr(img_ctx, "basis_name"):

@@ -32,17 +32,15 @@ def init_shared_components(
     from mmb.manipulators.text import TextManipulator
     from mmb.sut.vlm_sut import VLMSUT
 
-    pool = ThreadPoolExecutor(max_workers=3)
-
+    # SONAR loads first, alone: transformers 5's from_pretrained loading context is not thread-safe
     logger.info(
-        "Composite text manipulator starting (profile=%s)...",
-        exp_cfg.text.composite.profile,
+        "Text manipulator starting (SONAR latent)...  d=%d m_max=%g",
+        exp_cfg.text.d, exp_cfg.text.m_max,
     )
-    text_fut: Future[TextManipulator] = pool.submit(
-        TextManipulator.from_config,
-        text_config=exp_cfg.text,
-        device=exp_cfg.device,
-    )
+    text_manip = TextManipulator.from_config(text_config=exp_cfg.text, device=exp_cfg.device)
+    logger.info("Text manipulator loaded")
+
+    pool = ThreadPoolExecutor(max_workers=2)
 
     logger.info(
         "Image manipulator starting (%s)...  preset=%s basis=%s d=%d m_max=%g",
@@ -62,8 +60,6 @@ def init_shared_components(
     sut: VLMSUT = sut_fut.result()
     logger.info("SUT loaded")
 
-    text_manip: TextManipulator = text_fut.result()
-    logger.info("Text manipulator loaded")
 
     image_manip: ImageBackend = image_fut.result()
     logger.info("Image manipulator loaded")

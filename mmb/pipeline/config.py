@@ -200,11 +200,10 @@ def resolve_categories(config: ExperimentConfig, all_labels: list[str] | tuple[s
 
 
 def apply_modality(exp: ExperimentConfig) -> ExperimentConfig:
-    """image_only: text profile 'noop' (text_dim 0); text_only: image.latent.d 0; joint: unchanged."""
+    """image_only: text.d 0; text_only: image.latent.d 0; joint: unchanged."""
     if exp.modality == "image_only":
-        comp = dataclasses.replace(exp.text.composite, profile="noop", overrides={})
-        logger.info("modality=image_only → forcing text profile to 'noop'")
-        return dataclasses.replace(exp, text=dataclasses.replace(exp.text, composite=comp))
+        logger.info("modality=image_only → forcing text.d to 0 (no text genes)")
+        return dataclasses.replace(exp, text=dataclasses.replace(exp.text, d=0))
     if exp.modality == "text_only":
         logger.info("modality=text_only → forcing image.latent.d to 0 (no image genes)")
         return dataclasses.replace(

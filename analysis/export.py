@@ -320,7 +320,7 @@ def add_cost_numbers(num: Numbers, sut: str, task: str, s: pd.DataFrame) -> None
         num.add(["ECost", "MedMag"] + tail, f_smart(r.med_mag, 4), "median magnitude (L2 of weighted image and text magnitudes); " + d)
         num.add(["ECost", "MedMagCi"] + tail, "--" if pd.isna(r.mag_lo) else f"[{r.mag_lo:.4f}--{r.mag_hi:.4f}]", "bootstrap 95% CI of the median magnitude; " + d)
         num.add(["ECost", "MedMagImage"] + tail, f_smart(r.med_mag_image, 4), "median weighted image magnitude (w_img x RMS of the image genes); " + d)
-        num.add(["ECost", "MedMagText"] + tail, f_smart(r.med_mag_text, 4), "median weighted text magnitude (w_txt x t); " + d)
+        num.add(["ECost", "MedMagText"] + tail, f_smart(r.med_mag_text, 4), "median weighted text magnitude (w_txt x RMS(c_txt)); " + d)
         num.add(["ECost", "MedTextD"] + tail, f_smart(r.med_text_d, 3), "median MiniLM distance of the edited question; " + d)
         num.add(["ECost", "MedMinEvals"] + tail, f_smart(r.med_min_eval, 1), "median model calls to the smallest crossing; " + d)
 

@@ -15,8 +15,7 @@ tqdm
 scipy
 pyarrow
 rich
-spacy
-gensim
+sentencepiece
 # analysis/
 statsmodels
 matplotlib
