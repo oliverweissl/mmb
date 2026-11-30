@@ -55,6 +55,7 @@ class MMBAOptimizer(RealPymooOptimizer):
         self._line: _Line | None = None
         self._pair = None
         self._converged = False
+        self._row_stages: list[str] = []
         self._trace: list[dict] = []
 
     def observe_margin(self, m) -> None:
@@ -64,6 +65,11 @@ class MMBAOptimizer(RealPymooOptimizer):
     def stage(self) -> str:
         """Stage-1 step that produced the current population (search, bisection or restart)."""
         return self._stage
+
+    @property
+    def row_stages(self) -> list[str]:
+        """Stage of each row of the current population (a bisection's last generation is topped up by restarts)."""
+        return self._row_stages or [self._stage] * len(self._x_current)
 
     @property
     def converged(self) -> bool:
@@ -115,8 +121,10 @@ class MMBAOptimizer(RealPymooOptimizer):
         return np.vstack([self._vary(x[order[:mu]], n - n_fresh), self._fresh(n_fresh)])
 
     def _line_points(self, n: int) -> np.ndarray:
+        """Grid points inside (lo, hi): only as many as needed to bring the gap to eps in this generation."""
         L = self._line
-        L.mus = np.linspace(L.lo, L.hi, n + 2)[1:-1]
+        k = int(min(n, max(1, np.ceil((L.hi - L.lo) / self._eps) - 1)))
+        L.mus = np.linspace(L.lo, L.hi, k + 2)[1:-1]
         return np.stack([self._space.scale(L.base, mu) for mu in L.mus])
 
     def _set_best(self, g: np.ndarray, m: float) -> None:
@@ -162,6 +170,28 @@ class MMBAOptimizer(RealPymooOptimizer):
             out[i] = self._space.scale(X[i], target / max(cur[i], 1e-12))
         return self._space.sanitize(out)
 
+    def _restart_gen(self, x: np.ndarray | None, m: np.ndarray | None, n: int) -> np.ndarray:
+        """Guided restart generation below the current failure's magnitude (fresh draws when x is None)."""
+        return self._below(self._guided_gen(x, m, n), float(self._space.magnitude(self._best[0])))
+
+    def _take_weaker(self, x: np.ndarray, m: np.ndarray, rec: dict) -> None:
+        """Start a new bisection from the weakest failure in x (any failure in the search, else only one weaker than
+        the current failure)."""
+        cr = self._crossing(m)
+        if not cr.any():
+            return
+        mag = np.asarray(self._space.magnitude(x), dtype=float)
+        if self._best is None:
+            cand = np.flatnonzero(cr)
+        else:
+            cand = np.flatnonzero(cr & (mag < float(self._space.magnitude(self._best[0])) * (1.0 - self._eps)))
+        if cand.size:
+            i = min(cand, key=lambda k: (mag[k], -m[k]))
+            self._set_best(x[i], m[i])
+            self._converged = False
+            self._start_line()
+            rec["new_failure"] = True
+
     def update(self) -> None:
         x = self._x_current
         m = self._margin if self._margin is not None else np.asarray(self._fitness[0], dtype=float)
@@ -169,34 +199,34 @@ class MMBAOptimizer(RealPymooOptimizer):
         rec = {"gen": self._gen, "stage": self._stage, "n_cross": int(cr.sum()),
                "min_margin": float(m.min()), "median_margin": float(np.median(m))}
         n = self._pop_size
+        rx, rm = None, None                       # restart rows evaluated this generation
         if self._stage == BISECTION:
-            rec.update(lo_before=self._line.lo, hi_before=self._line.hi)
-            self._tell_line(m)
+            k = len(self._line.mus)
+            rec.update(lo_before=self._line.lo, hi_before=self._line.hi, n_line=k)
+            self._tell_line(m[:k])
             rec.update(lo=self._line.lo, hi=self._line.hi)
             if self._line.hi - self._line.lo <= self._eps:
                 self._finish_line()
-        elif cr.any():
-            mag = np.asarray(self._space.magnitude(x), dtype=float)
-            if self._stage == SEARCH:
-                cand = np.flatnonzero(cr)
-            else:  # restart: only a failure weaker than the current one counts
-                cand = np.flatnonzero(cr & (mag < float(self._space.magnitude(self._best[0])) * (1.0 - self._eps)))
-            if cand.size:
-                i = min(cand, key=lambda k: (mag[k], -m[k]))
-                self._set_best(x[i], m[i])
-                self._converged = False
-                self._start_line()
-                rec["new_failure"] = True
+            if k < len(x):                        # top-up restart rows (the line finished this generation)
+                rx, rm = x[k:], m[k:]
+                self._take_weaker(rx, rm, rec)
+        else:
+            if self._stage == RESTART:
+                rx, rm = x, m
+            self._take_weaker(x, m, rec)
+        self._row_stages = []
         if self._line is not None:
             self._stage = BISECTION
             nxt = self._line_points(n)
+            self._row_stages = [BISECTION] * len(nxt)
+            if len(nxt) < n:                      # last bisection step: the rest of the generation restarts
+                nxt = np.vstack([nxt, self._restart_gen(rx, rm, n - len(nxt))])
+                self._row_stages += [RESTART] * (n - len(self._row_stages))
         elif self._best is None:
             nxt = self._guided_gen(x, m, n)
         else:
-            prev = x if self._stage == RESTART else None   # first restart after a bisection: fresh draws
             self._stage = RESTART
-            nxt = self._below(self._guided_gen(prev, m if prev is not None else None, n),
-                              float(self._space.magnitude(self._best[0])))
+            nxt = self._restart_gen(rx, rm, n)
         if self._best is not None:
             g = self._best[0]
             rec.update(mag=float(self._space.magnitude(g)),

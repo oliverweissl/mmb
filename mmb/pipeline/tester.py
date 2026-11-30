@@ -44,6 +44,12 @@ def effective_candidates(seed: SeedTriple) -> tuple[str, ...] | None:
     return tuple(cands) if cands else None
 
 
+def question_differs(q: str, q0: str) -> bool:
+    """Decoded question differs from the seed question (case, surrounding and repeated whitespace ignored)."""
+    norm = lambda s: " ".join(str(s).split()).casefold()  # noqa: E731
+    return norm(q) != norm(q0)
+
+
 def pil_to_tensor(img: Image.Image) -> Tensor:
     """Convert a PIL image to a ``(C, H, W)`` float tensor in ``[0, 1]``."""
     arr = np.array(img).astype(np.float32) / 255.0
@@ -189,7 +195,9 @@ def build_stats(
         "seed_selection_mode": config.seeds.mode,
         "image_preset": config.image.preset,
         "search_scoring": ("canonical" if not getattr(config.sut, "batched_scoring", False)
-                           and int(config.image.decode_batch_size) == 1 else "batched"),
+                           and int(config.image.decode_batch_size) == 1 and int(config.text.batch_size) == 1
+                           else "batched"),
+        "text_batch_size": int(config.text.batch_size),
         "image_decode_batch_size": int(config.image.decode_batch_size),
         "label_logprob": config.sut.label_logprob,
         "image_backend": config.image.backend,
@@ -230,13 +238,16 @@ class VLMBoundaryTester(SMOO):
         )
         self._config = config
         self._canonical_search = (not getattr(config.sut, "batched_scoring", False)
-                                  and int(getattr(config.image, "decode_batch_size", 1)) == 1)
+                                  and int(getattr(config.image, "decode_batch_size", 1)) == 1
+                                  and int(getattr(config.text, "batch_size", 1)) == 1)
         if not self._canonical_search:
             logger.warning(
-                "!!! NON-CANONICAL SEARCH SCORING (sut.batched_scoring=%s, image.decode_batch_size=%s): g depends "
-                "on the batch composition (up to ~0.55 nats on InternVL / Ministral). The study uses canonical "
-                "scoring: set sut.batched_scoring: false and image.decode_batch_size: 1. !!!",
-                getattr(config.sut, "batched_scoring", False), getattr(config.image, "decode_batch_size", None))
+                "!!! NON-CANONICAL SEARCH SCORING (sut.batched_scoring=%s, image.decode_batch_size=%s, "
+                "text.batch_size=%s): g depends on the batch composition (up to ~0.55 nats on InternVL / Ministral; "
+                "batched SONAR decoding can render a different question). The study uses canonical scoring: set "
+                "sut.batched_scoring: false, image.decode_batch_size: 1 and text.batch_size: 1. !!!",
+                getattr(config.sut, "batched_scoring", False), getattr(config.image, "decode_batch_size", None),
+                getattr(config.text, "batch_size", None))
 
         names = list(objectives.names)
         self._has_matrix_dist = any(
@@ -299,6 +310,7 @@ class VLMBoundaryTester(SMOO):
             scored_categories = pair
             target_classes = (0, 1)
             answer_categories = pair
+        self._seed_question = effective_prompt_template(seed, self._config)
         self._truth_idx = target_classes[0]  # truth = class_a; g = lp[truth] - max over the other options
         self._extra_rows: list[dict[str, Any]] = []
 
@@ -519,7 +531,8 @@ class VLMBoundaryTester(SMOO):
         for _ in range(max_rounds):
             if hi - lo <= eps:
                 break
-            lams = np.linspace(lo, hi, k + 2)[1:-1]
+            n = int(min(k, max(1, np.ceil((hi - lo) / eps) - 1)))   # no refinement past eps
+            lams = np.linspace(lo, hi, n + 2)[1:-1]
             gs = self._canonical_g(np.stack([sp.scale(G, l) for l in lams]), "stage1_posthoc")
             calls += len(lams)
             cr = gs < -tau
@@ -633,9 +646,12 @@ class VLMBoundaryTester(SMOO):
         imgs, txts = self._manipulator.manipulate(candidates=None, weights=np.stack([on, off]))
         imgs[0].save(run_dir / "stage1_on.png")
         imgs[1].save(run_dir / "stage1_off.png")
-        info.update(text_differs=txts[0] != txts[1],
-                    on={"g": float(on_g), **self._mags(on), "text": txts[0], "genotype": on.tolist()},
-                    off={"g": float(off_g), **self._mags(off), "text": txts[1], "genotype": off.tolist()})
+        q0 = self._seed_question
+        info.update(text_differs=txts[0] != txts[1], seed_question=q0,
+                    on={"g": float(on_g), **self._mags(on), "text": txts[0], "genotype": on.tolist(),
+                        "text_differs": question_differs(txts[0], q0)},
+                    off={"g": float(off_g), **self._mags(off), "text": txts[1], "genotype": off.tolist(),
+                         "text_differs": question_differs(txts[1], q0)})
         with open(run_dir / "stage1_boundary_pair.json", "w") as f:
             json.dump(info, f, indent=2)
         logger.info("stage1: boundary pair lam*=%.4f (gap %.1e, %s), g_on=%.3f g_off=%.3f, %d extra calls",
@@ -645,14 +661,22 @@ class VLMBoundaryTester(SMOO):
         iso = isolate(lambda G, stage: self._canonical_g(G, stage), sp, on,
                       g0=float(self._anchor_eval["anchor_g"]), eps=eps, tau=tau)
         iso["calls"] = len(self._extra_rows) - n0
+        iso["seed_question"] = q0
+        _, p_txts = self._manipulator.manipulate(
+            candidates=None, weights=np.stack([sp.scale_block(on, 0.0, "text"), sp.scale_block(on, 0.0, "image"), on]))
+        for key, q in zip(("img", "txt", "both"), p_txts):   # the question each classification input asks
+            iso[f"question_{key}"] = q
+            iso[f"text_differs_{key}"] = question_differs(q, q0)
         for bi in iso["bisections"]:
             stem = f"stage2_{bi['part']}_{bi['other']}"
             w_imgs, w_txts = self._manipulator.manipulate(
                 candidates=None, weights=np.stack([bi["on"]["genotype"], bi["off"]["genotype"]]))
             w_imgs[0].save(run_dir / f"{stem}_on.png")
             w_imgs[1].save(run_dir / f"{stem}_off.png")
-            bi["on"].update(**self._mags(np.asarray(bi["on"]["genotype"])), text=w_txts[0])
-            bi["off"].update(**self._mags(np.asarray(bi["off"]["genotype"])), text=w_txts[1])
+            bi["on"].update(**self._mags(np.asarray(bi["on"]["genotype"])), text=w_txts[0],
+                            text_differs=question_differs(w_txts[0], q0))
+            bi["off"].update(**self._mags(np.asarray(bi["off"]["genotype"])), text=w_txts[1],
+                             text_differs=question_differs(w_txts[1], q0))
         with open(run_dir / "stage2_isolation.json", "w") as f:
             json.dump(iso, f, indent=2)
         logger.info("stage2: class=%s g0=%.3f g_img=%.3f g_txt=%.3f g_both=%.3f interaction=%.3f, "
@@ -724,7 +748,7 @@ class VLMBoundaryTester(SMOO):
         logits = torch.stack(logits_list)
         g = kway_margin(logits, self._truth_idx).float().cpu().numpy()
         argmax = logits.argmax(dim=-1).cpu().numpy()
-        stage = getattr(self._optimizer, "stage", None)  # stage-1 step that produced this population
+        stages = list(getattr(self._optimizer, "row_stages", [None] * len(genotypes)))  # stage-1 step per row
         self._maybe_save_first_cross(gen, genotypes, images, texts, g)
         if hasattr(self._optimizer, "observe_margin"):
             self._optimizer.observe_margin(g)
@@ -781,8 +805,8 @@ class VLMBoundaryTester(SMOO):
             batched_results, fitness,
             target_classes, categories,
         )
-        for r, di, dt, gi, ai in zip(rows, diag_img, diag_txt, g, argmax):
-            r.update(diag_img_rms=di, diag_txt_cosdist=dt, stage=stage, g=float(gi), argmax=int(ai),
+        for r, di, dt, gi, ai, st in zip(rows, diag_img, diag_txt, g, argmax, stages):
+            r.update(diag_img_rms=di, diag_txt_cosdist=dt, stage=st, g=float(gi), argmax=int(ai),
                      flipped=bool(int(ai) != self._truth_idx))
         return rows
 

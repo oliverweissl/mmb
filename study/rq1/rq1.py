@@ -36,7 +36,7 @@ BASE = {"device": "cuda", "cache_dirs": ["~/.cache/imagenet"], "generations": 30
         "modality": "joint",
         "image": {"backend": "vqgan_latent", "preset": "f8-16384", "decode_batch_size": 1,
                   "latent": {"basis": "dct", "d": 16, "m_max": 0.2, "w_img": W_IMG}},
-        "text": {"d": 16, "m_max": 1.0, "w_txt": W_TXT},
+        "text": {"d": 16, "m_max": 1.0, "w_txt": W_TXT, "batch_size": 1},  # batched SONAR decoding is batch-dependent
         "optimizer": {"algorithm": "mmba", "proximity_only": True, "mmba": {"eps": 0.001, "tau": 0.0}}}
 
 
@@ -54,6 +54,14 @@ def select(n_imagenet: int | None = None, n_pope: int | None = None, items: Path
     n = {"imagenet": n_imagenet, "pope": n_pope}
     return pd.concat([g.head(n[t]) if n[t] is not None else g for t, g in df.groupby("task", sort=False)],
                      ignore_index=True)
+
+
+def pilot_items(seed: int = 0) -> list[str]:
+    """Pilot inputs drawn with random seed 0: ImageNet one per Geirhos category (file order), POPE 8 Yes + 8 No."""
+    df = pd.read_csv(INPUTS)
+    inet = df[df.task == "imagenet"].groupby("truth").sample(1, random_state=seed).set_index("truth").loc[options("imagenet")]
+    pope = df[df.task == "pope"].groupby("truth").sample(8, random_state=seed).sort_values("truth", ascending=False)
+    return list(inet.item) + list(pope.item)
 
 
 def export_images(sel: pd.DataFrame) -> dict[str, str]:
@@ -143,9 +151,12 @@ def summarise() -> pd.DataFrame:
                    stage1_lam_off=bp.get("lam_off"), stage1_gap=bp.get("gap"),
                    stage1_g_on=on.get("g"), stage1_g_off=off.get("g"), stage1_mag_on=on.get("magnitude"),
                    stage1_mag_image_on=on.get("mag_image"), stage1_mag_text_on=on.get("mag_text"),
-                   stage1_text_differs=bp.get("text_differs"), stage1_extra_calls=bp.get("nb_extra_calls"),
+                   stage1_text_differs_on=on.get("text_differs"), stage1_question_on=on.get("text"),
+                   stage1_extra_calls=bp.get("nb_extra_calls"),
                    stage2_class=iso.get("class"), stage2_g_img=iso.get("g_img"), stage2_g_txt=iso.get("g_txt"),
                    stage2_g_both=iso.get("g_both"), stage2_interaction=iso.get("interaction"),
+                   stage2_text_differs_txt=iso.get("text_differs_txt"), stage2_question_txt=iso.get("question_txt"),
+                   stage2_text_differs_both=iso.get("text_differs_both"),
                    stage2_calls=iso.get("calls"), runtime_s=s.get("runtime_seconds"), run=str(run))
         for part in ("image", "text"):
             for other in ("zero", "fixed"):
@@ -153,7 +164,8 @@ def summarise() -> pd.DataFrame:
                 if b is not None:
                     row.update({f"stage2_mu_{part}_{other}": b["mu_on"],
                                 f"stage2_mag_{part}_{other}": b["on"].get(f"mag_{part}"),
-                                f"stage2_confirmed_{part}_{other}": b["confirmed"]})
+                                f"stage2_confirmed_{part}_{other}": b["confirmed"],
+                                f"stage2_text_differs_{part}_{other}": b["on"].get("text_differs")})
         rows.append(row)
     df = pd.DataFrame(rows)
     df.to_csv(ROOT / "summary.csv", index=False)
@@ -171,10 +183,13 @@ def main() -> None:
     c.add_argument("--pop-size", type=int)
     c.add_argument("--force", action="store_true")
     sub.add_parser("summarise")
+    sub.add_parser("pilot").add_argument("out", type=Path)
     a = ap.parse_args()
     if a.cmd == "configs":
         sel = select(a.n_imagenet, a.n_pope, a.items)
         print("\n".join(map(str, write_configs(sel, a.generations, a.pop_size, a.force))))
+    elif a.cmd == "pilot":
+        a.out.write_text("\n".join(pilot_items()) + "\n")
     else:
         df = summarise()
         if len(df):
