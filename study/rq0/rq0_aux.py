@@ -83,8 +83,6 @@ def figure(runs: pd.DataFrame, title: str | None = None):
             both = len(chs) == 2
             ax.annotate(str(k), (w + (0 if both else OFF[chs[0]]), 1.0), xycoords=("data", "axes fraction"),
                         ha="center", va="bottom", fontsize=6, color="0.25" if both else COL[chs[0]])
-        for ch in (COL if ref is None else []):
-            ax.axhline(rq0.REAL_MIN[ch], color=COL[ch], lw=0.8, ls="--")
         if ref is not None:
             ax.axhline(ref, color="0.3", lw=0.8, ls="--")
         ax.set_xlabel("$w$")
@@ -113,7 +111,7 @@ def figure_pareto(runs: pd.DataFrame, title: str | None = None, axes=None, sel: 
     from scipy.stats import gaussian_kde
     own = axes is None
     if own:
-        fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.2), sharex=True, sharey=True)
+        fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.2), sharex=True)
     fig = axes[0].figure
     for ax, ch in zip(axes, COL):
         ax.set_box_aspect(1)
@@ -146,7 +144,6 @@ def figure_pareto(runs: pd.DataFrame, title: str | None = None, axes=None, sel: 
                 lab = r"{\boldmath$w=" + f"{w:g}" + "$}"  # the adopted weight of this channel
             meds.append((mx, my, lab, "black"))
         ax.axvline(1.0, color="0.3", lw=0.8, ls="--")
-        ax.axhline(rq0.REAL_MIN[ch], color="0.3", lw=0.8, ls="--")
         ax.set_xticks([0, 0.5, 1, 2], ["0", "0.5", "1", "2"])
         ax.set_xlim(0, 2.05)
         ax.set_ylim(top=1.02)
@@ -154,7 +151,8 @@ def figure_pareto(runs: pd.DataFrame, title: str | None = None, axes=None, sel: 
         ax.set_title(f"{ch} only", fontsize=9, color=COL[ch])
         ax.spines[["top", "right"]].set_visible(False)
         ax._meds = meds
-    axes[0].set_ylabel("realism")
+    for ax, lab in zip(axes, ("realism (bigG cosine)", "realism (chrF++)")):  # own scale per channel, no threshold
+        ax.set_ylabel(lab)
     if title:
         fig.suptitle(title, fontsize=8)
     if own:
@@ -355,10 +353,9 @@ def figure_rq0(runs: pd.DataFrame, T: pd.DataFrame, sel: pd.Series, title: str |
     fig = plt.figure(figsize=(7.4, 2.75))
     gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.12], wspace=0.42)
     a0 = fig.add_subplot(gs[0])
-    a1 = fig.add_subplot(gs[1], sharex=a0, sharey=a0)
+    a1 = fig.add_subplot(gs[1], sharex=a0)
     a2 = fig.add_subplot(gs[2])
     figure_pareto(runs, axes=[a0, a1], sel={"image": sel.w_img, "text": sel.w_txt})
-    plt.setp(a1.get_yticklabels(), visible=False)
     im = _matrix_panel(a2, T, sel)
     cb = fig.colorbar(im, ax=a2, fraction=0.046, pad=0.04)
     cb.set_label("trade-off score", fontsize=7)
