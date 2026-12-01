@@ -303,13 +303,22 @@ def combinations(runs: pd.DataFrame, steps: pd.DataFrame, cache: Path | None = N
     # 1) and mean realism; zero when either is at its worst, so it rewards pairs that give up neither
     nrm = lambda s: (s - s.min()) / (s.max() - s.min())
     T["score"] = np.sqrt(nrm(T.eff_mean.clip(upper=1)) * nrm(T.real_mean))
+    # Pareto front of the balanced pairs on four objectives, all maximised: each channel's median effectiveness (capped
+    # at the flip, 1) and median realism (on its own scale); a pair is on the front if no balanced pair is at least as
+    # good on all four and better on one
+    obj = np.column_stack([T.image_closest_med.clip(upper=1), T.text_closest_med.clip(upper=1),
+                           T.image_real_med, T.text_real_med])
+    bal = T.balanced.to_numpy()
+    T["front"] = [bool(bal[i]) and not any(bal[j] and (obj[j] >= obj[i]).all() and (obj[j] > obj[i]).any()
+                                            for j in range(len(T))) for i in range(len(T))]
     return T
 
 
 
 def select(T: pd.DataFrame) -> pd.Series:
-    """The adopted pair: the best trade-off score among the balanced pairs (BF01 > BF_MIN)."""
-    return T[T.balanced].sort_values("score").iloc[-1]
+    """The adopted pair: among the balanced pairs (BF01 > BF_MIN) on the Pareto front of both channels' effectiveness
+    and realism, the one with the best trade-off score."""
+    return T[T.front].sort_values("score").iloc[-1]
 
 
 def _matrix_panel(ax, T: pd.DataFrame, sel: pd.Series):
@@ -320,7 +329,7 @@ def _matrix_panel(ax, T: pd.DataFrame, sel: pd.Series):
     # rows and columns in the order the binary search tested the weights (step 1 first)
     wi, wt = T.attrs["order"]["image"], T.attrs["order"]["text"]
     piv = lambda v: T.pivot(index="w_img", columns="w_txt", values=v).loc[wi, wt].to_numpy()
-    S, BF, Bal = piv("score"), piv("bf01"), piv("balanced").astype(bool)
+    S, BF, Bal, Fr = piv("score"), piv("bf01"), piv("balanced").astype(bool), piv("front").astype(bool)
     vmax = np.ceil(S[Bal].max() * 10) / 10
     grey = LinearSegmentedColormap.from_list("grey", plt.get_cmap("Greys")(np.linspace(0.05, 0.62, 256)))  # outlines stay visible
     im = ax.imshow(np.where(Bal, S, np.nan), cmap=grey, vmin=0, vmax=vmax, origin="lower", aspect="auto")
@@ -330,6 +339,8 @@ def _matrix_panel(ax, T: pd.DataFrame, sel: pd.Series):
                 ax.add_patch(Rectangle((j - .5, i - .5), 1, 1, fc="white", hatch="////", ec="0.7", lw=0))
                 continue
             ax.text(j, i, f"{BF[i, j]:.1f}", ha="center", va="center", fontsize=6, color="0.1")
+            if Fr[i, j]:  # on the Pareto front: thin outline
+                ax.add_patch(Rectangle((j - .45, i - .45), .9, .9, fill=False, ec="black", lw=0.6, ls=":", zorder=3))
     i, j = wi.index(sel.w_img), wt.index(sel.w_txt)
     ax.add_patch(Rectangle((j - .5, i - .5), 1, 1, fill=False, ec="black", lw=2.0, zorder=4))
     ax.set_xticks(range(len(wt)), [f"{w:g}" for w in wt], fontsize=6.5, rotation=45)
