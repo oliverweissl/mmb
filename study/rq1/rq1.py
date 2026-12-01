@@ -36,7 +36,8 @@ BASE = {"device": "cuda", "cache_dirs": ["~/.cache/imagenet"], "generations": 30
         "modality": "joint",
         "image": {"backend": "vqgan_latent", "preset": "f8-16384", "decode_batch_size": 1,
                   "latent": {"basis": "dct", "d": 16, "m_max": 0.2, "w_img": W_IMG}},
-        "text": {"d": 16, "m_max": 1.0, "w_txt": W_TXT, "batch_size": 1},  # batched SONAR decoding is batch-dependent
+        "text": {"d": 16, "m_max": 1.0, "w_txt": W_TXT, "batch_size": 1,  # batched SONAR decoding is batch-dependent
+                 "ortho": ["fragmentation", "character_noise", "saliency"]},  # MoST orthographic genes (2026-12-01)
         "optimizer": {"algorithm": "mmba", "proximity_only": True, "mmba": {"eps": 0.001, "tau": 0.0}}}
 
 

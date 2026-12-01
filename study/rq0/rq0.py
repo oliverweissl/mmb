@@ -33,7 +33,8 @@ CLIP = ("ViT-bigG-14", "laion2b_s39b_b160k")
 BASE = {"device": "cuda", "cache_dirs": ["~/.cache/imagenet"], "generations": 30, "pop_size": 50, "seed": 0,
         "image": {"backend": "vqgan_latent", "preset": "f8-16384", "decode_batch_size": 1,
                   "latent": {"basis": "dct", "d": 16, "m_max": 0.2}},
-        "text": {"d": 16, "m_max": 1.0},
+        "text": {"d": 16, "m_max": 1.0, "batch_size": 1,  # batched SONAR decoding is batch-dependent
+                 "ortho": ["fragmentation", "character_noise", "saliency"]},  # MoST orthographic genes (2026-12-01)
         "optimizer": {"algorithm": "mmba", "proximity_only": True, "mmba": {"eps": 0.001, "tau": 0.0}}}
 
 

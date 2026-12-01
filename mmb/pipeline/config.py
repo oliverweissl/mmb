@@ -205,10 +205,10 @@ def resolve_categories(config: ExperimentConfig, all_labels: list[str] | tuple[s
 
 
 def apply_modality(exp: ExperimentConfig) -> ExperimentConfig:
-    """image_only: text.d 0; text_only: image.latent.d 0; joint: unchanged."""
+    """image_only: text.d 0, text.ortho (); text_only: image.latent.d 0; joint: unchanged."""
     if exp.modality == "image_only":
-        logger.info("modality=image_only → forcing text.d to 0 (no text genes)")
-        return dataclasses.replace(exp, text=dataclasses.replace(exp.text, d=0))
+        logger.info("modality=image_only → forcing text.d to 0 and no orthographic genes (no text genes)")
+        return dataclasses.replace(exp, text=dataclasses.replace(exp.text, d=0, ortho=()))
     if exp.modality == "text_only":
         logger.info("modality=text_only → forcing image.latent.d to 0 (no image genes)")
         return dataclasses.replace(

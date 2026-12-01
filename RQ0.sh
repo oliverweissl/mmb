@@ -3,6 +3,8 @@
 # Every step runs MMBA image-only and text-only on the same 5 held-out inputs per task for all three models,
 # summarises the runs (closest approach, OpenCLIP bigG cosine) and picks the next weights. Resumable: rerun to continue.
 # Smoke test: RQ0_SMOKE=1 RQ0_ROOT=runs/RQ0_SMOKE RQ0_MAX_STEPS=2 ./RQ0.sh
+# RQ0_REUSE_IMAGE=<root>: link image-only runs from any step of <root> with the same w_img (image runs depend only on
+# w_img), e.g. to rerun only the text arm after a text-operator change.
 set -euo pipefail
 cd "$(dirname "$0")"
 export PYTHONPATH=. PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
@@ -21,6 +23,15 @@ while :; do
   $PY study/rq0/rq0.py configs "$k" "$w_img" "$w_txt" $SMOKE > /dev/null
   for ch in image text; do
     if [[ $ch == image ]]; then w=$w_img key=w_img; else w=$w_txt key=w_txt; fi
+    if [[ $ch == image && -n ${RQ0_REUSE_IMAGE:-} ]]; then
+      src=$($PY -c "import json,glob,sys; m=[p.rsplit('/',1)[0] for p in sorted(glob.glob('$RQ0_REUSE_IMAGE/step*/weights.json')) if abs(json.load(open(p))['w_img'] - $w) < 1e-9]; print(m[0] if m else '')")
+      if [[ -n $src ]]; then
+        for d in "$src/runs"/*/*/image; do
+          t="$S/runs/${d#"$src/runs/"}"; mkdir -p "$(dirname "$t")"; [[ -e $t ]] || ln -s "$(realpath "$d")" "$t"
+        done
+        echo "   image: reused $src"; continue
+      fi
+    fi
     prev=$((k - 1))
     # same weight as the previous step: the runs are identical (seed 0), link them instead of rerunning
     if (( prev >= 1 )) && $PY -c "import json,sys; sys.exit(abs(json.load(open('$ROOT/step$prev/weights.json'))['$key'] - $w) > 1e-9)"; then
