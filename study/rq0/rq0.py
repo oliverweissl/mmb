@@ -2,10 +2,12 @@
 
 Each step runs MMBA once image-only (weight w_img) and once text-only (weight w_txt) on the same held-out inputs for
 every model. Effectiveness of a run = closest approach 1 - min_k g_k / g_0 (>= 1: the answer flipped). Realism = cosine
-of the input at the closest approach to the original, OpenCLIP ViT-bigG/14 image or text embeddings (VLTest's filter
-model, threshold 0.90). A channel is realistic at a weight when its median cosine is >= 0.90. Each weight is bisected
-on [1, 5] (step 1 tests 1, step 2 tests 5, then the midpoint between the largest realistic and the smallest
-unrealistic weight). The text cosine is taken on the skeleton of the question (homoglyphs mapped back to their Latin
+of the input at the closest approach to the original: images by the OpenCLIP ViT-bigG/14 cosine (VLTest's filter model,
+threshold 0.90), questions by chrF++ against the seed question (threshold 0.50, the lowest chrF++ that MoST's orthographic
+operators reach at full severity; bigG punishes a single split word down to ~0.75 and every sentence encoder tested ranks
+typos below meaning changes). A channel is realistic at a weight when its median realism is >= its threshold. Each weight
+is bisected on [1, 5] (step 1 tests 1, step 2 tests 5, then the midpoint between the largest realistic and the smallest
+unrealistic weight; below 1 towards W_MIN when 1 is already unrealistic). The text cosine is taken on the skeleton of the question (homoglyphs mapped back to their Latin
 letters, zero-width characters removed, cf. Unicode TR39 confusables), so it charges what a reader sees: typos, split
 words and rewrites, not invisible code points. After at least MIN_STEPS steps, stop when both channels are realistic and equally effective
 (paired Wilcoxon p > 0.05); else after MAX_STEPS take the Pareto-best step (realism, balance).
@@ -29,7 +31,8 @@ ROOT = Path(os.environ.get("RQ0_ROOT", "runs/RQ0"))
 SUTS = {"qwen": "Qwen/Qwen3.5-4B", "internvl": "OpenGVLab/InternVL3_5-4B-HF",
         "ministral": "mistralai/Ministral-3-3B-Instruct-2512"}
 CHANNELS = {"image": "image_only", "text": "text_only"}
-W_LO, W_HI, COS_MIN, ALPHA = 1.0, 5.0, 0.90, 0.05
+W_MIN, W_LO, W_HI, COS_MIN, CHRF_MIN, ALPHA = 0.25, 1.0, 5.0, 0.90, 0.50, 0.05
+REAL_MIN = {"image": COS_MIN, "text": CHRF_MIN}  # realism threshold per channel
 MAX_STEPS = int(os.environ.get("RQ0_MAX_STEPS", 7))
 MIN_STEPS = min(int(os.environ.get("RQ0_MIN_STEPS", 5)), MAX_STEPS)  # 1 and 5 are always tested
 CLIP = ("ViT-bigG-14", "laion2b_s39b_b160k")
@@ -76,6 +79,12 @@ def skeleton(text: str) -> str:
     from mmb.manipulators.text import HOMOGLYPHS, ZERO_WIDTH
     inv = {v: k for k, v in HOMOGLYPHS.items()}
     return "".join(inv.get(c, c) for c in unicodedata.normalize("NFKC", text) if c not in ZERO_WIDTH)
+
+
+def chrf(text: str, ref: str) -> float:
+    """chrF++ (character n-grams + word bigrams, sacrebleu defaults) of a question against the seed question, in [0, 1]."""
+    from sacrebleu.metrics import CHRF
+    return CHRF(word_order=2).sentence_score(text, [ref]).score / 100
 
 
 def closest_approach(run: Path) -> dict:
@@ -135,10 +144,13 @@ def summarise(k: int) -> pd.DataFrame:
         if ch == "image":
             ctx = img.prepare(Image.open(Path(item["image"]).expanduser()))
             cos = real.image(ctx.reconstruction, img.apply(ctx, r["genotype"][slice(*s["image_slice"])]))
+            rl = cos
         else:
-            cos = real.text(item.get("prompt") or s["prompt_template"], skeleton(r["text"]))
+            seed_q = item.get("prompt") or s["prompt_template"]
+            cos = real.text(seed_q, skeleton(r["text"]))  # reported only
+            rl = chrf(skeleton(r["text"]), seed_q)
         rows.append(dict(step=k, task=task, sut=sut, channel=ch, weight=w["w_img" if ch == "image" else "w_txt"], input=s["seed_idx"],
-                         crossed=r["crossed"], closest=r["closest"], g0=r["g0"], g_min=r["g_min"], cos=cos,
+                         crossed=r["crossed"], closest=r["closest"], g0=r["g0"], g_min=r["g_min"], cos=cos, real=rl,
                          text=r["text"], evals=r["evals"], run=str(run)))
     df = pd.DataFrame(rows)
     df.to_csv(step_dir(k) / "runs.csv", index=False)
@@ -154,8 +166,9 @@ def step_row(df: pd.DataFrame) -> dict:
     out = {"step": int(df.step.iloc[0]), "pairs": len(d), "p_wilcoxon": pw}
     for ch, g in df.groupby("channel"):
         out.update({("w_img" if ch == "image" else "w_txt"): float(g.weight.iloc[0]), f"{ch}_cr": float(g.crossed.mean()),
-                    f"{ch}_closest_med": float(g.closest.median()), f"{ch}_cos_med": float(g.cos.median())})
-    out["realistic"] = bool(out["image_cos_med"] >= COS_MIN and out["text_cos_med"] >= COS_MIN)
+                    f"{ch}_closest_med": float(g.closest.median()), f"{ch}_cos_med": float(g.cos.median()),
+                    f"{ch}_real_med": float(g.real.median())})
+    out["realistic"] = all(out[f"{ch}_real_med"] >= REAL_MIN[ch] for ch in ("image", "text"))
     out["balanced"] = bool(pw > ALPHA)
     return out
 
@@ -167,9 +180,9 @@ def bisect(tested: dict[float, bool]) -> float | None:
     if W_HI not in tested:
         return W_HI
     ok = [x for x, r in tested.items() if r]
-    lo = max(ok) if ok else W_LO
+    lo = max(ok) if ok else W_MIN  # W_MIN is not tested: assumed realistic
     bad = [x for x, r in tested.items() if not r and x > lo]
-    if not ok or not bad:  # 1 already unrealistic, or 5 still realistic: the bound is the answer
+    if not bad:  # 5 still realistic: the bound is the answer
         return None
     return (lo + min(bad)) / 2
 
@@ -185,7 +198,7 @@ def next_step() -> dict:
     last = steps[-1]
     if len(steps) >= MIN_STEPS and last["realistic"] and last["balanced"]:
         return {"done": True, "reason": "realistic and balanced", **_pick(last)}
-    nxt = {ch: bisect({r[f"w_{ch}"]: r[f"{c}_cos_med"] >= COS_MIN for r in steps})
+    nxt = {ch: bisect({r[f"w_{ch}"]: r[f"{c}_real_med"] >= REAL_MIN[c] for r in steps})
            for ch, c in (("img", "image"), ("txt", "text"))}
     if len(steps) >= MAX_STEPS or (len(steps) >= MIN_STEPS and all(v is None for v in nxt.values())):
         return {"done": True, "reason": "pareto", **_pick(_pareto(S))}
@@ -196,10 +209,10 @@ def next_step() -> dict:
 def _pareto(S: pd.DataFrame) -> dict:
     """Pareto front over steps on (min channel realism, balance p); the most balanced realistic step, else the most
     realistic one."""
-    S = S.assign(real=S[["image_cos_med", "text_cos_med"]].min(axis=1))
+    S = S.assign(real=pd.concat([S[f"{c}_real_med"] - REAL_MIN[c] for c in ("image", "text")], axis=1).min(axis=1))  # margin
     front = S[[not ((S.real >= r.real) & (S.p_wilcoxon >= r.p_wilcoxon) & ((S.real > r.real) | (S.p_wilcoxon > r.p_wilcoxon))).any()
                for r in S.itertuples()]]
-    ok = front[front.real >= COS_MIN]
+    ok = front[front.real >= 0]
     return (ok.sort_values("p_wilcoxon").iloc[-1] if len(ok) else front.sort_values("real").iloc[-1]).to_dict()
 
 
@@ -219,7 +232,7 @@ def main() -> None:
     if a.cmd == "configs":
         print("\n".join(map(str, write_configs(a.step, a.w_img, a.w_txt, a.generations, a.pop_size, a.n_items))))
     elif a.cmd == "summarise":
-        print(summarise(a.step).groupby(["channel"])[["crossed", "closest", "cos"]].median())
+        print(summarise(a.step).groupby(["channel"])[["crossed", "closest", "cos", "real"]].median())
     else:
         d = next_step()
         (ROOT / "decision.json").write_text(json.dumps(d, indent=1))

@@ -24,6 +24,8 @@ def load(root: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """All summarised steps (runs.csv), one row per step, and the final decision ({} while the search runs)."""
     files = sorted(root.glob("step*/runs.csv"), key=lambda f: int(f.parent.name[4:]))
     runs = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    if "real" not in runs:  # summarised before the chrF++ text realism (2026-12-01): bigG cosine on both channels
+        runs["real"] = runs["cos"]
     n = runs.groupby(["step", "channel"]).size().unstack()
     assert n.nunique().max() == 1, f"unequal run counts per step: {n}"  # never decide on partial steps
     steps = pd.DataFrame([rq0.step_row(g) for _, g in runs.groupby("step")])
@@ -43,14 +45,14 @@ def adopted(steps: pd.DataFrame, decision: dict) -> tuple[pd.Series, str, bool]:
 def per_cell(runs: pd.DataFrame) -> pd.DataFrame:
     """Crossing rate, median closest approach and median cosine per step, channel, task and model."""
     return runs.groupby(["step", "channel", "task", "sut"]).agg(
-        w=("weight", "first"), cr=("crossed", "mean"), closest=("closest", "median"), cos=("cos", "median"),
+        w=("weight", "first"), cr=("crossed", "mean"), closest=("closest", "median"), cos=("cos", "median"), real=("real", "median"),
         n=("crossed", "size")).round(3)
 
 
 def figure(runs: pd.DataFrame, title: str | None = None):
     """Closest approach and cosine per tested weight; image and text overlaid, step numbers above the boxes."""
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.7), sharex=True)
-    panels = [("closest", "effectiveness", 1.0), ("cos", "realism", rq0.COS_MIN)]
+    panels = [("closest", "effectiveness", 1.0), ("real", "realism", None)]
     for ax, (val, lab, ref) in zip(axes, panels):
         for ch in COL:
             g = runs[runs.channel == ch]
@@ -70,10 +72,13 @@ def figure(runs: pd.DataFrame, title: str | None = None):
             both = len(chs) == 2
             ax.annotate(str(k), (w + (0 if both else OFF[chs[0]]), 1.0), xycoords=("data", "axes fraction"),
                         ha="center", va="bottom", fontsize=6, color="0.25" if both else COL[chs[0]])
-        ax.axhline(ref, color="0.3", lw=0.8, ls="--")
+        for ch in (COL if ref is None else []):
+            ax.axhline(rq0.REAL_MIN[ch], color=COL[ch], lw=0.8, ls="--")
+        if ref is not None:
+            ax.axhline(ref, color="0.3", lw=0.8, ls="--")
         ax.set_xlabel("$w$")
         ax.set_ylabel(lab)
-        ax.set_xlim(0.7, 5.3)
+        ax.set_xlim(min(0.7, runs.weight.min() - 0.3), 5.3)
         ax.set_xticks(range(1, 6))
         ax.spines[["top", "right"]].set_visible(False)
     # symlog: linear below 1 (no flip), log above; linscale 0.6 puts the flip line near the middle
@@ -113,16 +118,16 @@ def figure_pareto(runs: pd.DataFrame, title: str | None = None, axes=None, sel: 
             c = ramp(i / max(len(ws) - 1, 1))
             gg = g[g.weight == w].drop_duplicates(["task", "sut", "input"])  # a weight reused by two steps: same runs
             xs = fwd.transform(gg.closest.clip(lower=0).to_numpy()[:, None])[:, 0]
-            pts = np.vstack([xs, gg.cos.to_numpy()])
+            pts = np.vstack([xs, gg.real.to_numpy()])
             kde = gaussian_kde(pts)
             dens = kde(pts)
             X, Y = np.meshgrid(np.linspace(xs.min() - 0.3, xs.max() + 0.3, 150),
-                               np.linspace(gg.cos.min() - 0.05, gg.cos.max() + 0.05, 150))
+                               np.linspace(gg.real.min() - 0.05, gg.real.max() + 0.05, 150))
             Z = kde(np.vstack([X.ravel(), Y.ravel()])).reshape(X.shape)
             Xd = inv.transform(X.ravel()[:, None])[:, 0].reshape(X.shape)
             for q in (0.5, 0.7, 0.85):  # densest 50%, 30%, 15% of the runs: denser = darker
                 ax.contourf(Xd, Y, Z, levels=[np.quantile(dens, q), Z.max() + 1], colors=[c], alpha=0.14, zorder=1)
-            mx, my = gg.closest.median(), gg.cos.median()
+            mx, my = gg.closest.median(), gg.real.median()
             ax.scatter([mx], [my], s=20, color=c, edgecolor="white", lw=0.6, zorder=5)
             ks = ",".join(str(k) for k in sorted(g[g.weight == w].step.unique()))
             lab = f"$w={w:g}$"
@@ -130,7 +135,7 @@ def figure_pareto(runs: pd.DataFrame, title: str | None = None, axes=None, sel: 
                 lab = r"{\boldmath$w=" + f"{w:g}" + "$}"  # the adopted weight of this channel
             meds.append((mx, my, lab, "black"))
         ax.axvline(1.0, color="0.3", lw=0.8, ls="--")
-        ax.axhline(rq0.COS_MIN, color="0.3", lw=0.8, ls="--")
+        ax.axhline(rq0.REAL_MIN[ch], color="0.3", lw=0.8, ls="--")
         ax.set_xticks([0, 0.5, 1, 2], ["0", "0.5", "1", "2"])
         ax.set_xlim(0, 2.05)
         ax.set_ylim(top=1.02)
@@ -278,8 +283,9 @@ def combinations(runs: pd.DataFrame, steps: pd.DataFrame, cache: Path | None = N
     T["balanced_freq"] = T.balanced
     T["balanced"] = T.bf01 > BF_MIN
     T["eff"] = T[["image_closest_med", "text_closest_med"]].min(axis=1)
-    T["real"] = T[["image_cos_med", "text_cos_med"]].min(axis=1)
-    T["real_mean"] = T[["image_cos_med", "text_cos_med"]].mean(axis=1)
+    # realism on each channel's own scale (bigG cosine, chrF++): margins above the channel's threshold
+    mg = pd.concat([T[f"{c}_real_med"] - rq0.REAL_MIN[c] for c in ("image", "text")], axis=1)
+    T["real"], T["real_mean"] = mg.min(axis=1), mg.mean(axis=1)
     T["eff_mean"] = T[["image_closest_med", "text_closest_med"]].mean(axis=1)
     # trade-off score: geometric mean of the min-max normalised (over all pairs) mean effectiveness (capped at the flip,
     # 1) and mean realism; zero when either is at its worst, so it rewards pairs that give up neither
