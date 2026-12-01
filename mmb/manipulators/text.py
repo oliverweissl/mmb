@@ -6,8 +6,8 @@ saliency typos, one severity gene each, applied to the decoded question (2026-12
 small edits (the decode returns the seed question); the orthographic genes change the surface form from the first
 step. Unlike MoST they are deterministic: every site (word or character) has a fixed draw u and edit derived from a hash
 of the question, the operator and the site, and fires iff u < p(severity) (MoST's map p = 0.1 + 0.8 s above 0.01), so a larger severity keeps every edit of a
-smaller one (needed for bisection and re-scoring alone). Protected words are never rewritten (no typo, no split) but
-can get character noise, which keeps them visually identical."""
+smaller one (needed for bisection and re-scoring alone). The orthographic genes may edit protected words (noise a person
+may type into any word); only the SONAR rewrite must keep them."""
 from __future__ import annotations
 
 import hashlib
@@ -77,25 +77,23 @@ def site_prob(s: float) -> float:
     return 0.0 if s <= 0.01 else 0.1 + 0.8 * min(float(s), 1.0)
 
 
-def orthographic(text: str, severities: dict[str, float], protect=()) -> str:
+def orthographic(text: str, severities: dict[str, float]) -> str:
     """Apply the orthographic operators to text with severities in [0, 1], p = site_prob(s) (MoST). Per word: saliency
     typo (non-stop word, core length > 2; swap of two neighbours or replacement of a non-initial letter, p), character
     noise (per letter: homoglyph 0.1 p, zero-width insertion 0.025 p, MoST's ratios), fragmentation (core length >= 4;
-    one interior space, p). Protected words get character noise only (no typo, no split); words that are not purely
-    alphabetic stay as they are."""
+    one interior space, p). Words that are not purely alphabetic stay as they are. Protected words are edited too: noise
+    is what a person may type into any word, whereas a rewrite (SONAR) must keep the protected words."""
     s_sal, s_frag, s_noise = (site_prob(severities.get(k, 0.0)) for k in ("saliency", "fragmentation", "character_noise"))
     if max(s_sal, s_frag, s_noise) <= 0:
         return text
-    prot = {x.casefold() for w in protect for x in w.split()}  # phrases ("dining table") protect each word
     out = []
     for i, word in enumerate(text.split()):
         pre, core, post = re.match(r"^(\W*)(.*?)(\W*)$", word).groups()
         if not core.isalpha():
             out.append(word)
             continue
-        rewrite = core.casefold() not in prot  # protected words: character noise only (they stay readable as such)
         w = core
-        if rewrite and s_sal > 0 and len(w) > 2 and w.casefold() not in STOP:
+        if s_sal > 0 and len(w) > 2 and w.casefold() not in STOP:
             r = _draw(text, "saliency", i, core)
             u, swap = r.random(), r.random() < 0.5
             j_swap, j_rep, ch = int(r.integers(0, len(w) - 1)), int(r.integers(1, len(w))), chr(97 + int(r.integers(0, 26)))
@@ -110,7 +108,7 @@ def orthographic(text: str, severities: dict[str, float], protect=()) -> str:
             u = _draw(text, "character_noise", i, core).random((len(w), 3))
             w = "".join((HOMOGLYPHS.get(c, c) if u[k, 0] < 0.1 * s_noise else c)
                         + (ZERO_WIDTH[int(u[k, 2] * 3) % 3] if u[k, 1] < 0.025 * s_noise else "") for k, c in enumerate(w))
-        if rewrite and s_frag > 0 and len(core) >= 4:
+        if s_frag > 0 and len(core) >= 4:
             r = _draw(text, "fragmentation", i, core)
             u, j = r.random(), int(r.integers(1, len(core)))
             if u < s_frag:  # split before the j-th letter of the word (zero-width characters not counted)
@@ -250,7 +248,7 @@ class TextManipulator:
         if ctx.ortho:
             sev = np.minimum(1.0, self.w_txt * self._cfg.ortho_max * np.abs(G[:, d:]))
             for i in np.flatnonzero(np.any(sev > 0, axis=1)):
-                out[i] = orthographic(out[i], dict(zip(ctx.ortho, sev[i])), ctx.protect)
+                out[i] = orthographic(out[i], dict(zip(ctx.ortho, sev[i])))
         return out
 
     def apply(self, ctx: TextContext, genes) -> str:
