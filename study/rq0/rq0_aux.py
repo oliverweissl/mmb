@@ -20,12 +20,23 @@ OFF = {"image": -0.035, "text": 0.035}  # channels side by side at a shared weig
 WIDTH = 0.06  # < the smallest bisection gap (0.125) so boxes of nearby weights do not overlap
 
 
-def load(root: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    """All summarised steps (runs.csv), one row per step, and the final decision ({} while the search runs)."""
+def _read(root: Path, channel: str | None = None) -> pd.DataFrame:
     files = sorted(root.glob("step*/runs.csv"), key=lambda f: int(f.parent.name[4:]))
     runs = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
     if "real" not in runs:  # summarised before the chrF++ text realism (2026-12-01): bigG cosine on both channels
         runs["real"] = runs["cos"]
+    return runs if channel is None else runs[runs.channel == channel]
+
+
+def load(root: Path, image_root: Path | None = None) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """All summarised steps (runs.csv), one row per step, and the final decision ({} while the search runs).
+    image_root: text-only rerun (RQ0_TEXT_ONLY) in root; the image-only runs come from the first calibration in
+    image_root. Steps are then the text steps of root, and the weights are only selected over pairs."""
+    if image_root is not None:
+        runs = pd.concat([_read(image_root, "image"), _read(root, "text")], ignore_index=True)
+        steps = pd.DataFrame([rq0.step_row(g[g.channel == "text"]) for _, g in runs[runs.channel == "text"].groupby("step")])
+        return runs, steps, {}
+    runs = _read(root)
     n = runs.groupby(["step", "channel"]).size().unstack()
     assert n.nunique().max() == 1, f"unequal run counts per step: {n}"  # never decide on partial steps
     steps = pd.DataFrame([rq0.step_row(g) for _, g in runs.groupby("step")])
@@ -261,7 +272,7 @@ def combinations(runs: pd.DataFrame, steps: pd.DataFrame, cache: Path | None = N
     for wi in sorted(im.weight.unique()):
         for wt in sorted(tx.weight.unique()):
             r = rq0.step_row(pd.concat([im[im.weight == wi], tx[tx.weight == wt]]).assign(step=0))
-            k = steps[(steps.w_img == wi) & (steps.w_txt == wt)].step
+            k = steps[(steps.w_img == wi) & (steps.w_txt == wt)].step if "w_img" in steps else []
             r["step"] = int(k.iloc[0]) if len(k) else None
             rows.append(r)
     T = pd.DataFrame(rows)
@@ -280,6 +291,9 @@ def combinations(runs: pd.DataFrame, steps: pd.DataFrame, cache: Path | None = N
         if cache is not None:
             C.to_csv(cache, index=False)
     T = T.merge(C, on=["w_img", "w_txt"])
+    # search order of each channel's weights (first step that tested it), for the matrix panel
+    first = df.groupby(["channel", "weight"]).step.min()
+    T.attrs["order"] = {ch: list(first[ch].sort_values().index) for ch in ("image", "text")}
     T["balanced_freq"] = T.balanced
     T["balanced"] = T.bf01 > BF_MIN
     T["eff"] = T[["image_closest_med", "text_closest_med"]].min(axis=1)
@@ -306,9 +320,7 @@ def _matrix_panel(ax, T: pd.DataFrame, sel: pd.Series):
     from matplotlib.colors import LinearSegmentedColormap
     from matplotlib.patches import Rectangle
     # rows and columns in the order the binary search tested the weights (step 1 first)
-    run = T.dropna(subset=["step"]).sort_values("step")
-    wi = list(dict.fromkeys(run.w_img)) + sorted(set(T.w_img) - set(run.w_img))
-    wt = list(dict.fromkeys(run.w_txt)) + sorted(set(T.w_txt) - set(run.w_txt))
+    wi, wt = T.attrs["order"]["image"], T.attrs["order"]["text"]
     piv = lambda v: T.pivot(index="w_img", columns="w_txt", values=v).loc[wi, wt].to_numpy()
     S, BF, Bal = piv("score"), piv("bf01"), piv("balanced").astype(bool)
     vmax = np.ceil(S[Bal].max() * 10) / 10
