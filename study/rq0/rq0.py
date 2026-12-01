@@ -33,11 +33,14 @@ SUTS = {"qwen": "Qwen/Qwen3.5-4B", "internvl": "OpenGVLab/InternVL3_5-4B-HF",
 CHANNELS = {"image": "image_only", "text": "text_only"}
 W_MIN, W_LO, W_HI, COS_MIN, CHRF_MIN, ALPHA = 0.25, 1.0, 5.0, 0.90, 0.50, 0.05
 REAL_MIN = {"image": COS_MIN, "text": CHRF_MIN}  # realism threshold per channel
-# text-only rerun (RQ0_REUSE_IMAGE set by RQ0.sh): the image weight is NOT searched; it stays at the weight adopted in the
-# first calibration, whose image-only runs are linked, and only w_txt is bisected and only text realism decides
-W_IMG_FIXED = float(os.environ.get("RQ0_W_IMG", 2.75)) if os.environ.get("RQ0_REUSE_IMAGE") else None
+# text-only rerun (RQ0_TEXT_ONLY=1, after a text-operator change): no image runs and no image weight; only w_txt is
+# bisected on text realism, always MAX_STEPS steps; balance against the image runs of the first calibration is
+# decided afterwards in RQ0.ipynb over all pairs of tested weights
+TEXT_ONLY = bool(os.environ.get("RQ0_TEXT_ONLY"))
 MAX_STEPS = int(os.environ.get("RQ0_MAX_STEPS", 7))
 MIN_STEPS = min(int(os.environ.get("RQ0_MIN_STEPS", 5)), MAX_STEPS)  # 1 and 5 are always tested
+if os.environ.get("RQ0_TEXT_ONLY"):
+    MIN_STEPS = MAX_STEPS
 CLIP = ("ViT-bigG-14", "laion2b_s39b_b160k")
 BASE = {"device": "cuda", "cache_dirs": ["~/.cache/imagenet"], "generations": 30, "pop_size": 50, "seed": 0,
         "image": {"backend": "vqgan_latent", "preset": "f8-16384", "decode_batch_size": 1,
@@ -59,6 +62,8 @@ def write_configs(k: int, w_img: float, w_txt: float, generations: int | None = 
     for sut, model_id in SUTS.items():
         for task, spec in inputs.items():
             for ch, modality in CHANNELS.items():
+                if TEXT_ONLY and ch == "image":
+                    continue
                 c = copy.deepcopy(BASE)
                 name = f"RQ0_s{k}_{task}_{sut}_{ch}"
                 c.update(name=name, save_dir=str(step_dir(k) / "runs" / task / sut / ch), modality=modality,
@@ -73,7 +78,7 @@ def write_configs(k: int, w_img: float, w_txt: float, generations: int | None = 
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(yaml.safe_dump(c, sort_keys=False, allow_unicode=True))
                 out.append(p)
-    (step_dir(k) / "weights.json").write_text(json.dumps({"step": k, "w_img": w_img, "w_txt": w_txt}))
+    (step_dir(k) / "weights.json").write_text(json.dumps({"step": k, "w_img": None if TEXT_ONLY else w_img, "w_txt": w_txt}))
     return out
 
 
@@ -136,11 +141,13 @@ def summarise(k: int) -> pd.DataFrame:
     from mmb.manipulators.image.latent import LatentImageConfig, LatentImageManipulator
     w = json.loads((step_dir(k) / "weights.json").read_text())
     real = Realism()
-    img = LatentImageManipulator.from_config("cuda", ImageConfig(latent=LatentImageConfig(w_img=w["w_img"])))
+    img = None if TEXT_ONLY else LatentImageManipulator.from_config("cuda", ImageConfig(latent=LatentImageConfig(w_img=w["w_img"])))
     rows = []
     for st in sorted(glob.glob(str(step_dir(k) / "runs" / "*" / "*" / "*" / "*" / "stats.json"))):
         run = Path(st).parent
         task, sut, ch = run.parts[-4:-1]
+        if TEXT_ONLY and ch == "image":
+            continue
         r = closest_approach(run)
         s = r["stats"]
         item = s["config_snapshot"]["seeds"]["slot_items"]["items"][s["seed_idx"]]
@@ -163,6 +170,11 @@ def summarise(k: int) -> pd.DataFrame:
 def step_row(df: pd.DataFrame) -> dict:
     """Balance and realism of one step (paired by task, model and input)."""
     from scipy.stats import wilcoxon
+    if TEXT_ONLY or "image" not in set(df.channel):
+        g = df[df.channel == "text"]
+        return {"step": int(df.step.iloc[0]), "w_txt": float(g.weight.iloc[0]), "text_cr": float(g.crossed.mean()),
+                "text_closest_med": float(g.closest.median()), "text_cos_med": float(g.cos.median()),
+                "text_real_med": float(g.real.median()), "realistic": bool(g.real.median() >= REAL_MIN["text"])}
     p = df.pivot_table(index=["task", "sut", "input"], columns="channel", values="closest")
     d = (p["image"] - p["text"]).dropna()
     pw = 1.0 if (d == 0).all() else float(wilcoxon(p.loc[d.index, "image"], p.loc[d.index, "text"]).pvalue)
@@ -193,32 +205,22 @@ def bisect(tested: dict[float, bool]) -> float | None:
 def next_step() -> dict:
     """Append every summarised step to steps.csv and decide: next weights, or the adopted ones."""
     files = sorted(glob.glob(str(ROOT / "step*" / "runs.csv")), key=lambda f: int(Path(f).parent.name[4:]))
-    if W_IMG_FIXED is None:
-        steps = [step_row(pd.read_csv(f)) for f in files]
-    else:  # pair every step's text runs with the linked image runs at the fixed image weight
-        old = pd.concat([pd.read_csv(f) for f in glob.glob(os.path.join(os.environ["RQ0_REUSE_IMAGE"], "step*", "runs.csv"))])
-        img = old[(old.channel == "image") & (np.isclose(old.weight, W_IMG_FIXED))].drop_duplicates(["task", "sut", "input"])
-        img = img.assign(real=img.get("real", img.cos))
-        steps = []
-        for f in files:
-            t = pd.read_csv(f)
-            t = t[t.channel == "text"]
-            steps.append(step_row(pd.concat([img.assign(step=t.step.iloc[0]), t], ignore_index=True)))
+    steps = [step_row(pd.read_csv(f)) for f in files]
     if not steps:
-        return {"done": False, "step": 1, "w_img": W_IMG_FIXED or W_LO, "w_txt": W_LO}
+        return {"done": False, "step": 1, "w_img": float("nan") if TEXT_ONLY else W_LO, "w_txt": W_LO}
     S = pd.DataFrame(steps)
     S.to_csv(ROOT / "steps.csv", index=False)
     last = steps[-1]
-    if W_IMG_FIXED is not None:  # only the text channel is searched
-        for r in steps:
-            r["realistic"] = r["text_real_med"] >= REAL_MIN["text"]
-        last = steps[-1]
+    if TEXT_ONLY:
+        if len(steps) >= MAX_STEPS:
+            return {"done": True, "reason": f"{MAX_STEPS} text steps; weights selected in RQ0.ipynb", "w_img": float("nan"),
+                    "w_txt": float("nan")}
+        nt = bisect({r["w_txt"]: r["realistic"] for r in steps})
+        return {"done": False, "step": len(steps) + 1, "w_img": float("nan"), "w_txt": nt if nt is not None else last["w_txt"]}
     if len(steps) >= MIN_STEPS and last["realistic"] and last["balanced"]:
         return {"done": True, "reason": "realistic and balanced", **_pick(last)}
     nxt = {ch: bisect({r[f"w_{ch}"]: r[f"{c}_real_med"] >= REAL_MIN[c] for r in steps})
            for ch, c in (("img", "image"), ("txt", "text"))}
-    if W_IMG_FIXED is not None:
-        nxt["img"] = W_IMG_FIXED
     if len(steps) >= MAX_STEPS or (len(steps) >= MIN_STEPS and all(v is None for v in nxt.values())):
         return {"done": True, "reason": "pareto", **_pick(_pareto(S))}
     return {"done": False, "step": len(steps) + 1,
