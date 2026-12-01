@@ -6,6 +6,8 @@
 # RQ0_REUSE_IMAGE=<root>: link image-only runs from any step of <root> with the same w_img (image runs depend only on
 # w_img), e.g. to rerun only the text arm after a text-operator change.
 # RQ0_TEXT_ONLY=1: no image runs at all; only w_txt is bisected (always RQ0_MAX_STEPS steps), image pairing in RQ0.ipynb.
+# + RQ0_REFINE=n RQ0_REF_IMG_ROOT=<root> RQ0_REF_W_IMG=<w>: n more text steps bisecting w_txt in [1, RQ0_REFINE_HI=3] on
+#   balance against the image runs at w in <root>; resumable after the realism steps (see study/rq0/rq0.py).
 set -euo pipefail
 cd "$(dirname "$0")"
 export PYTHONPATH=. PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True

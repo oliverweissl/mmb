@@ -41,6 +41,11 @@ MAX_STEPS = int(os.environ.get("RQ0_MAX_STEPS", 7))
 MIN_STEPS = min(int(os.environ.get("RQ0_MIN_STEPS", 5)), MAX_STEPS)  # 1 and 5 are always tested
 if os.environ.get("RQ0_TEXT_ONLY"):
     MIN_STEPS = MAX_STEPS
+# text-only refinement (RQ0_REFINE=n): after the MAX_STEPS realism steps, n more text steps bisect w_txt in
+# [W_LO, RQ0_REFINE_HI] on balance against the image-only runs at RQ0_REF_W_IMG in RQ0_REF_IMG_ROOT (paired on the
+# same inputs): text more effective (median paired difference of the closest approach > 0) -> lower, else higher
+REFINE = int(os.environ.get("RQ0_REFINE", 0))
+REFINE_HI = float(os.environ.get("RQ0_REFINE_HI", 3.0))
 CLIP = ("ViT-bigG-14", "laion2b_s39b_b160k")
 BASE = {"device": "cuda", "cache_dirs": ["~/.cache/imagenet"], "generations": 30, "pop_size": 50, "seed": 0,
         "image": {"backend": "vqgan_latent", "preset": "f8-16384", "decode_batch_size": 1,
@@ -212,8 +217,10 @@ def next_step() -> dict:
     S.to_csv(ROOT / "steps.csv", index=False)
     last = steps[-1]
     if TEXT_ONLY:
+        if len(steps) >= MAX_STEPS and len(steps) < MAX_STEPS + REFINE:
+            return {"done": False, "step": len(steps) + 1, "w_img": float("nan"), "w_txt": refine(steps[MAX_STEPS:])}
         if len(steps) >= MAX_STEPS:
-            return {"done": True, "reason": f"{MAX_STEPS} text steps; weights selected in RQ0.ipynb", "w_img": float("nan"),
+            return {"done": True, "reason": f"{MAX_STEPS}+{REFINE} text steps; weights selected in RQ0.ipynb", "w_img": float("nan"),
                     "w_txt": float("nan")}
         nt = bisect({r["w_txt"]: r["realistic"] for r in steps})
         return {"done": False, "step": len(steps) + 1, "w_img": float("nan"), "w_txt": nt if nt is not None else last["w_txt"]}
@@ -225,6 +232,23 @@ def next_step() -> dict:
         return {"done": True, "reason": "pareto", **_pick(_pareto(S))}
     return {"done": False, "step": len(steps) + 1,
             **{f"w_{ch}": (v if v is not None else last[f"w_{ch}"]) for ch, v in nxt.items()}}
+
+
+def refine(done: list[dict]) -> float:
+    """Next w_txt of the balance refinement, from the refinement steps already done (see REFINE)."""
+    ref = Path(os.environ["RQ0_REF_IMG_ROOT"])
+    w_img = float(os.environ["RQ0_REF_W_IMG"])
+    im = pd.concat([pd.read_csv(f) for f in ref.glob("step*/runs.csv")])
+    im = im[(im.channel == "image") & (im.weight == w_img)].drop_duplicates(["task", "sut", "input"]).set_index(["task", "sut", "input"]).closest
+    lo, hi = W_LO, REFINE_HI
+    for r in done:
+        tx = pd.read_csv(step_dir(int(r["step"])) / "runs.csv").set_index(["task", "sut", "input"]).closest
+        j = tx.index.intersection(im.index)
+        if (tx[j] - im[j]).median() > 0:  # text more effective: lower w_txt
+            hi = r["w_txt"]
+        else:
+            lo = r["w_txt"]
+    return (lo + hi) / 2
 
 
 def _pareto(S: pd.DataFrame) -> dict:
