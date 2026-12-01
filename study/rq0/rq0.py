@@ -5,7 +5,9 @@ every model. Effectiveness of a run = closest approach 1 - min_k g_k / g_0 (>= 1
 of the input at the closest approach to the original, OpenCLIP ViT-bigG/14 image or text embeddings (VLTest's filter
 model, threshold 0.90). A channel is realistic at a weight when its median cosine is >= 0.90. Each weight is bisected
 on [1, 5] (step 1 tests 1, step 2 tests 5, then the midpoint between the largest realistic and the smallest
-unrealistic weight). After at least MIN_STEPS steps, stop when both channels are realistic and equally effective
+unrealistic weight). The text cosine is taken on the skeleton of the question (homoglyphs mapped back to their Latin
+letters, zero-width characters removed, cf. Unicode TR39 confusables), so it charges what a reader sees: typos, split
+words and rewrites, not invisible code points. After at least MIN_STEPS steps, stop when both channels are realistic and equally effective
 (paired Wilcoxon p > 0.05); else after MAX_STEPS take the Pareto-best step (realism, balance).
 """
 from __future__ import annotations
@@ -15,6 +17,7 @@ import copy
 import glob
 import json
 import os
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -66,6 +69,13 @@ def write_configs(k: int, w_img: float, w_txt: float, generations: int | None = 
                 out.append(p)
     (step_dir(k) / "weights.json").write_text(json.dumps({"step": k, "w_img": w_img, "w_txt": w_txt}))
     return out
+
+
+def skeleton(text: str) -> str:
+    """What a reader sees: homoglyphs of the text manipulator back to Latin, zero-width characters dropped (TR39-style)."""
+    from mmb.manipulators.text import HOMOGLYPHS, ZERO_WIDTH
+    inv = {v: k for k, v in HOMOGLYPHS.items()}
+    return "".join(inv.get(c, c) for c in unicodedata.normalize("NFKC", text) if c not in ZERO_WIDTH)
 
 
 def closest_approach(run: Path) -> dict:
@@ -126,7 +136,7 @@ def summarise(k: int) -> pd.DataFrame:
             ctx = img.prepare(Image.open(Path(item["image"]).expanduser()))
             cos = real.image(ctx.reconstruction, img.apply(ctx, r["genotype"][slice(*s["image_slice"])]))
         else:
-            cos = real.text(item.get("prompt") or s["prompt_template"], r["text"])
+            cos = real.text(item.get("prompt") or s["prompt_template"], skeleton(r["text"]))
         rows.append(dict(step=k, task=task, sut=sut, channel=ch, weight=w["w_img" if ch == "image" else "w_txt"], input=s["seed_idx"],
                          crossed=r["crossed"], closest=r["closest"], g0=r["g0"], g_min=r["g_min"], cos=cos,
                          text=r["text"], evals=r["evals"], run=str(run)))
