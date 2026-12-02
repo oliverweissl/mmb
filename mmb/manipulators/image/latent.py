@@ -26,6 +26,10 @@ class LatentImageConfig:
     d: int = 16
     m_max: float = 0.2
     w_img: float = 1.0
+    # snap = True: every edited latent cell is mapped to its nearest live codeword (the codes the codec uses on natural
+    # images, live_codes.txt, plus the seed's own codes), so the decoder renders real codewords (content) instead of
+    # off-codebook shifts (colour casts) and never a dead code (flat olive patches)
+    snap: bool = False
 
     def __post_init__(self) -> None:
         if self.basis not in FAMILIES:
@@ -156,6 +160,31 @@ class LatentImageManipulator:
                                          reconstruction=rec, target_class=target_class,
                                          meta={"m_max": self.m_max, "d": self._cfg.d, "preset": self._preset})
 
+    def _live(self, z0: torch.Tensor) -> torch.Tensor:
+        """Live codewords (k, ch): live_codes.txt plus the codes of the seed latent z0."""
+        if not hasattr(self, "_live_idx"):
+            from pathlib import Path
+            f = Path(__file__).with_name("live_codes.txt")
+            self._live_idx = torch.tensor([int(x) for x in f.read_text().split()], device=self._device)
+        E = self._model.quantize.embedding.weight.float()
+        own = self._codes(z0[None])[0].reshape(-1)
+        return E[torch.unique(torch.cat([self._live_idx, own]))]
+
+    def _codes(self, z: torch.Tensor, E: torch.Tensor | None = None) -> torch.Tensor:
+        """Index of the nearest codeword (rows of E, default the full codebook) per cell, (n, h, w)."""
+        E = self._model.quantize.embedding.weight.float() if E is None else E
+        n, ch, h, w = z.shape
+        zf = z.permute(0, 2, 3, 1).reshape(-1, ch)
+        return torch.cdist(zf, E).argmin(1).reshape(n, h, w)
+
+    def snap(self, ctx: LatentManipulationContext, z: torch.Tensor) -> torch.Tensor:
+        """Each cell of z (n, ch, h, w) moved to its nearest live codeword."""
+        key = id(ctx.z0)
+        if getattr(self, "_live_key", None) != key:  # per seed context (meta is serialised, so not stored there)
+            self._live_key, self._live_E = key, self._live(ctx.z0)
+        E = self._live_E
+        return E[self._codes(z, E)].permute(0, 3, 1, 2).contiguous()
+
     def latents(self, ctx: LatentManipulationContext, genotypes: NDArray) -> torch.Tensor:
         """Edited latents (n, ch, h, w) for genotypes (n, d)."""
         C = torch.as_tensor(np.atleast_2d(np.asarray(genotypes, dtype=np.float32)), device=self._device)
@@ -166,7 +195,8 @@ class LatentImageManipulator:
         coef = self.w_img * self.m_max * ctx.z0_norm / np.sqrt(ctx.genotype_dim)
         B = ctx.basis.reshape(ctx.genotype_dim, -1)
         delta = torch.stack([(C[i:i + 1] @ B)[0] for i in range(len(C))]).reshape(len(C), *ctx.z0.shape)
-        return ctx.z0[None] + coef * delta
+        z = ctx.z0[None] + coef * delta
+        return self.snap(ctx, z) if self._cfg.snap else z
 
     def apply_batch(self, ctx: LatentManipulationContext, genotypes: NDArray) -> list[Image.Image]:
         G = np.atleast_2d(np.asarray(genotypes, dtype=np.float64))

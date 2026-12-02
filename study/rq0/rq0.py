@@ -37,9 +37,14 @@ REAL_MIN = {"image": COS_MIN, "text": CHRF_MIN}  # realism threshold per channel
 # bisected on text realism, always MAX_STEPS steps; balance against the image runs of the first calibration is
 # decided afterwards in RQ0.ipynb over all pairs of tested weights
 TEXT_ONLY = bool(os.environ.get("RQ0_TEXT_ONLY"))
+# image-only rerun (RQ0_IMAGE_ONLY=1, after an image-operator change), the mirror of TEXT_ONLY: no text runs and no text
+# weight; only w_img is bisected on image realism, always MAX_STEPS steps; balance against the text runs of another
+# calibration is decided afterwards over all pairs of tested weights. RQ0_IMAGE_BASIS / RQ0_IMAGE_SNAP select the image
+# block (e.g. cellrand + snap to live codewords, 2026-12-02)
+IMAGE_ONLY = bool(os.environ.get("RQ0_IMAGE_ONLY"))
 MAX_STEPS = int(os.environ.get("RQ0_MAX_STEPS", 7))
 MIN_STEPS = min(int(os.environ.get("RQ0_MIN_STEPS", 5)), MAX_STEPS)  # 1 and 5 are always tested
-if os.environ.get("RQ0_TEXT_ONLY"):
+if TEXT_ONLY or IMAGE_ONLY:
     MIN_STEPS = MAX_STEPS
 # text-only refinement (RQ0_REFINE=n): after the MAX_STEPS realism steps, n more text steps bisect w_txt in
 # [W_LO, RQ0_REFINE_HI] on balance against the image-only runs at RQ0_REF_W_IMG in RQ0_REF_IMG_ROOT (paired on the
@@ -53,6 +58,8 @@ BASE = {"device": "cuda", "cache_dirs": ["~/.cache/imagenet"], "generations": 30
         "text": {"d": 16, "m_max": 1.0, "batch_size": 1,  # batched SONAR decoding is batch-dependent
                  "ortho": ["fragmentation", "character_noise", "saliency"]},  # MoST orthographic genes (2026-12-01)
         "optimizer": {"algorithm": "mmba", "proximity_only": True, "mmba": {"eps": 0.001, "tau": 0.0}}}
+BASE["image"]["latent"]["basis"] = os.environ.get("RQ0_IMAGE_BASIS", "dct")
+BASE["image"]["latent"]["snap"] = bool(os.environ.get("RQ0_IMAGE_SNAP"))
 
 
 def step_dir(k: int) -> Path:
@@ -67,7 +74,7 @@ def write_configs(k: int, w_img: float, w_txt: float, generations: int | None = 
     for sut, model_id in SUTS.items():
         for task, spec in inputs.items():
             for ch, modality in CHANNELS.items():
-                if TEXT_ONLY and ch == "image":
+                if (TEXT_ONLY and ch == "image") or (IMAGE_ONLY and ch == "text"):
                     continue
                 c = copy.deepcopy(BASE)
                 name = f"RQ0_s{k}_{task}_{sut}_{ch}"
@@ -83,7 +90,7 @@ def write_configs(k: int, w_img: float, w_txt: float, generations: int | None = 
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(yaml.safe_dump(c, sort_keys=False, allow_unicode=True))
                 out.append(p)
-    (step_dir(k) / "weights.json").write_text(json.dumps({"step": k, "w_img": None if TEXT_ONLY else w_img, "w_txt": w_txt}))
+    (step_dir(k) / "weights.json").write_text(json.dumps({"step": k, "w_img": None if TEXT_ONLY else w_img, "w_txt": None if IMAGE_ONLY else w_txt}))
     return out
 
 
@@ -146,12 +153,13 @@ def summarise(k: int) -> pd.DataFrame:
     from mmb.manipulators.image.latent import LatentImageConfig, LatentImageManipulator
     w = json.loads((step_dir(k) / "weights.json").read_text())
     real = Realism()
-    img = None if TEXT_ONLY else LatentImageManipulator.from_config("cuda", ImageConfig(latent=LatentImageConfig(w_img=w["w_img"])))
+    lat = {k: v for k, v in BASE["image"]["latent"].items() if k in ("basis", "d", "m_max", "snap")}
+    img = None if TEXT_ONLY else LatentImageManipulator.from_config("cuda", ImageConfig(latent=LatentImageConfig(w_img=w["w_img"], **lat)))
     rows = []
     for st in sorted(glob.glob(str(step_dir(k) / "runs" / "*" / "*" / "*" / "*" / "stats.json"))):
         run = Path(st).parent
         task, sut, ch = run.parts[-4:-1]
-        if TEXT_ONLY and ch == "image":
+        if (TEXT_ONLY and ch == "image") or (IMAGE_ONLY and ch == "text"):
             continue
         r = closest_approach(run)
         s = r["stats"]
@@ -175,6 +183,11 @@ def summarise(k: int) -> pd.DataFrame:
 def step_row(df: pd.DataFrame) -> dict:
     """Balance and realism of one step (paired by task, model and input)."""
     from scipy.stats import wilcoxon
+    if IMAGE_ONLY or "text" not in set(df.channel):
+        g = df[df.channel == "image"]
+        return {"step": int(df.step.iloc[0]), "w_img": float(g.weight.iloc[0]), "image_cr": float(g.crossed.mean()),
+                "image_closest_med": float(g.closest.median()), "image_cos_med": float(g.cos.median()),
+                "image_real_med": float(g.real.median()), "realistic": bool(g.real.median() >= REAL_MIN["image"])}
     if TEXT_ONLY or "image" not in set(df.channel):
         g = df[df.channel == "text"]
         return {"step": int(df.step.iloc[0]), "w_txt": float(g.weight.iloc[0]), "text_cr": float(g.crossed.mean()),
@@ -212,10 +225,16 @@ def next_step() -> dict:
     files = sorted(glob.glob(str(ROOT / "step*" / "runs.csv")), key=lambda f: int(Path(f).parent.name[4:]))
     steps = [step_row(pd.read_csv(f)) for f in files]
     if not steps:
-        return {"done": False, "step": 1, "w_img": float("nan") if TEXT_ONLY else W_LO, "w_txt": W_LO}
+        return {"done": False, "step": 1, "w_img": float("nan") if TEXT_ONLY else W_LO, "w_txt": float("nan") if IMAGE_ONLY else W_LO}
     S = pd.DataFrame(steps)
     S.to_csv(ROOT / "steps.csv", index=False)
     last = steps[-1]
+    if IMAGE_ONLY:
+        if len(steps) >= MAX_STEPS:
+            return {"done": True, "reason": f"{MAX_STEPS} image steps; weights selected over pairs", "w_img": float("nan"),
+                    "w_txt": float("nan")}
+        ni = bisect({r["w_img"]: r["realistic"] for r in steps})
+        return {"done": False, "step": len(steps) + 1, "w_img": ni if ni is not None else last["w_img"], "w_txt": float("nan")}
     if TEXT_ONLY:
         if len(steps) >= MAX_STEPS and len(steps) < MAX_STEPS + REFINE:
             return {"done": False, "step": len(steps) + 1, "w_img": float("nan"), "w_txt": refine(steps[MAX_STEPS:])}

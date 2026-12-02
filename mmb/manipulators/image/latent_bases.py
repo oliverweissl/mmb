@@ -42,7 +42,24 @@ def bump_basis(h: int, w: int, ch: int, d: int) -> np.ndarray:
     return np.stack(out, 1)
 
 
-FAMILIES = ("dct", "dctmid", "bump")
+def cellrand_basis(h: int, w: int, ch: int, d: int, seed: int = 0) -> np.ndarray:
+    """(h*w*ch, d): one region of a gy x gx grid per gene (4x4 for d=16); inside its region a gene moves every cell in
+    its own fixed random direction (unit vector over the channels, seed 0), so neighbouring cells change differently
+    (texture and structure, with snap: other codewords) instead of all shifting alike (a colour cast)."""
+    gy, gx = _grid(d)
+    rng = np.random.default_rng(seed)
+    out = []
+    for i in range(gy):
+        for j in range(gx):
+            b = np.zeros((h, w, ch))
+            ys, xs = slice(i * h // gy, (i + 1) * h // gy), slice(j * w // gx, (j + 1) * w // gx)
+            u = rng.normal(size=b[ys, xs].shape)
+            b[ys, xs] = u / np.linalg.norm(u, axis=-1, keepdims=True)
+            out.append(b.ravel())
+    return np.stack(out, 1)
+
+
+FAMILIES = ("dct", "dctmid", "bump", "cellrand")
 
 
 def build_basis(family: str, d: int, ch: int = 4, h: int = 32, w: int = 32) -> np.ndarray:
@@ -55,6 +72,8 @@ def build_basis(family: str, d: int, ch: int = 4, h: int = 32, w: int = 32) -> n
         M = dct_basis(h, w, ch, d, skip=15)
     elif family == "bump":
         M = bump_basis(h, w, ch, d)
+    elif family == "cellrand":
+        M = cellrand_basis(h, w, ch, d)
     else:
         raise ValueError(f"unknown latent basis {family!r}; choose from {FAMILIES}")
     q, _ = np.linalg.qr(M)                                  # (h*w*ch, d), orthonormal columns
