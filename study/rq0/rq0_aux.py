@@ -216,7 +216,8 @@ def _gibbs_delta(d, rng, n_iter=10, rscale=1 / np.sqrt(2)):
 
 def signrank_samples(x, y, n_samples=1000, n_chains=5, rscale=1 / np.sqrt(2), seed=0):
     """Posterior samples of the effect size delta and R-hat (JASP .signRankGibbsSampler)."""
-    from scipy.stats import norm, rankdata
+    from scipy.special import ndtr, ndtri  # norm.cdf/ppf with sd 1; the scipy.stats wrappers segfaulted here (scipy bug)
+    from scipy.stats import rankdata
     rng = np.random.default_rng(seed)
     diff = np.asarray(x, float) - np.asarray(y, float)
     n, sign = len(diff), np.sign(diff)
@@ -231,8 +232,8 @@ def signrank_samples(x, y, n_samples=1000, n_chains=5, rscale=1 / np.sqrt(2), se
                 lo = 0.0 if r == rank.min() else absd[rank < r].max()
                 hi = np.inf if r == rank.max() else absd[rank > r].min()
                 m = abs(old)
-                a, b = norm.cdf(lo, m, 1), norm.cdf(hi, m, 1)
-                absd[i] = norm.ppf(rng.uniform(a, b), m, 1)
+                a, b = ndtr(lo - m), ndtr(hi - m)
+                absd[i] = m + ndtri(rng.uniform(a, b))
             ds = absd * sign
             z = sign == 0
             if z.any():
