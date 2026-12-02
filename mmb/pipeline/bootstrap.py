@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -26,7 +25,7 @@ def init_shared_components(
     exp_cfg: "ExperimentConfig",  # noqa: F821
     data_source: "ImageNetCache",  # noqa: F821
 ) -> SharedComponents:
-    """Parallel load text manipulator, image manipulator, and SUT."""
+    """Load text manipulator, image manipulator and SUT, one after the other (loading is not thread-safe)."""
     from mmb.manipulators.image_backend import ImageBackend
     from mmb.manipulators.image_factory import build_image_backend
     from mmb.manipulators.text import TextManipulator
@@ -40,31 +39,19 @@ def init_shared_components(
     text_manip = TextManipulator.from_config(text_config=exp_cfg.text, device=exp_cfg.device)
     logger.info("Text manipulator loaded")
 
-    pool = ThreadPoolExecutor(max_workers=2)
-
+    # Image backend and SUT load serially too: loading them on two threads crashed runs (segfaults in libcuda and
+    # during imports, "CUDA error: invalid resource handle"); the parallel load saved only seconds per run
     logger.info(
         "Image manipulator starting (%s)...  preset=%s basis=%s d=%d m_max=%g",
         exp_cfg.image.backend, exp_cfg.image.preset, exp_cfg.image.latent.basis,
         exp_cfg.image.latent.d, exp_cfg.image.latent.m_max,
     )
-    image_fut: Future[ImageBackend] = pool.submit(
-        build_image_backend, image_config=exp_cfg.image, device=exp_cfg.device,
-    )
-
-    sut_device = exp_cfg.device
-    logger.info(
-        "SUT starting...  %s on %s", exp_cfg.sut.model_id, sut_device,
-    )
-    sut_fut: Future[VLMSUT] = pool.submit(VLMSUT, exp_cfg)
-
-    sut: VLMSUT = sut_fut.result()
-    logger.info("SUT loaded")
-
-
-    image_manip: ImageBackend = image_fut.result()
+    image_manip: ImageBackend = build_image_backend(image_config=exp_cfg.image, device=exp_cfg.device)
     logger.info("Image manipulator loaded")
 
-    pool.shutdown(wait=False)
+    logger.info("SUT starting...  %s on %s", exp_cfg.sut.model_id, exp_cfg.device)
+    sut: VLMSUT = VLMSUT(exp_cfg)
+    logger.info("SUT loaded")
 
     return SharedComponents(
         sut=sut,
