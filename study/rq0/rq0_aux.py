@@ -382,7 +382,7 @@ def figure_rq0(runs: pd.DataFrame, T: pd.DataFrame, sel: pd.Series, title: str |
 
 
 def macros(runs: pd.DataFrame, steps: pd.DataFrame, T: pd.DataFrame, sel: pd.Series) -> dict:
-    f = lambda x, d=2: f"{x:.{d}f}"
+    f = lambda x, d=2: "--" if pd.isna(x) else f"{x:.{d}f}"
     pair = lambda wi, wt: T[(T.w_img == wi) & (T.w_txt == wt)].iloc[0]
     med = lambda ch, w, v: runs[(runs.channel == ch) & (runs.weight == w)].drop_duplicates(["task", "sut", "input"])[v].median()
     m = {
@@ -412,8 +412,9 @@ def macros(runs: pd.DataFrame, steps: pd.DataFrame, T: pd.DataFrame, sel: pd.Ser
     for name, r in alt.items():
         m.update({f"RQZero{name}Pair": f"({r.w_img:g},{r.w_txt:g})", f"RQZero{name}Eff": f(r.eff_mean),
                   f"RQZero{name}Real": f(r.real_mean), f"RQZero{name}Score": f(r.score), f"RQZero{name}BF": f(r.bf01, 1)})
-    traj = lambda c: r"\ensuremath{" + r" \rightarrow ".join(f"{w:g}" for w in steps.sort_values("step")[c]) + "}"
-    m.update({"RQZeroTrajImg": traj("w_img"), "RQZeroTrajTxt": traj("w_txt")})
+    # search order of each channel (text-only rerun: steps have no image weight, take the order from the runs)
+    traj = lambda ws: r"\ensuremath{" + r" \rightarrow ".join(f"{w:g}" for w in ws) + "}"
+    m.update({"RQZeroTrajImg": traj(T.attrs["order"]["image"]), "RQZeroTrajTxt": traj(T.attrs["order"]["text"])})
     m.update({"RQZeroBFMin": f"{BF_MIN:g}", "RQZeroBalancedFreq": str(int(T.balanced_freq.sum())),
               "RQZeroWilcoxonPSel": f(sel.p_wilcoxon)})
     return m
