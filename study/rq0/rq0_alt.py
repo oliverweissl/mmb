@@ -174,7 +174,8 @@ def main_rule(runs: pd.DataFrame, T: pd.DataFrame, paper: Path, tag: str) -> dic
         fig = aux.figure_rq0(runs, T, sel)
         fig.savefig(paper / "figures" / f"rq0_{tag.lower()}.pdf", bbox_inches="tight")
     f = lambda x, d=2: f"{x:.{d}f}"
-    m = {"RQZeroAltBalanced": str(int(T.balanced.sum())), "RQZeroAltCombs": str(len(T))}
+    m = {"RQZeroAltBalanced": str(int(T.balanced.sum())), "RQZeroAltCombs": str(len(T)),
+         "RQZeroAltFront": ", ".join(M(f"({a:g}, {b:g})") for a, b in T[T.front].sort_values("score", ascending=False)[["w_img", "w_txt"]].itertuples(index=False))}
     for name, r in (("Sel", sel), ("ImgOk", V.sort_values("score").iloc[-1] if len(V) else None)):
         if r is None:
             m[f"RQZeroAlt{name}Pair"] = "none"
