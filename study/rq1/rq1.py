@@ -30,12 +30,12 @@ IMAGENET = Path.home() / "data/imagenet-val-hf/data"
 POPE = Path.home() / "data/pope/data"
 SUTS = {"qwen": "Qwen/Qwen3.5-4B", "internvl": "OpenGVLab/InternVL3_5-4B-HF",
         "ministral": "mistralai/Ministral-3-3B-Instruct-2512"}
-W_IMG, W_TXT = 2.75, 1.5   # RQ0
+W_IMG, W_TXT = 2.875, 1.25   # RQ0 adopted pair (cellrand + snap image block)
 PROMPT_IMAGENET = "What is the main subject in this image?"
 BASE = {"device": "cuda", "cache_dirs": ["~/.cache/imagenet"], "generations": 30, "pop_size": 50, "seed": 0,
         "modality": "joint",
         "image": {"backend": "vqgan_latent", "preset": "f8-16384", "decode_batch_size": 1,
-                  "latent": {"basis": "dct", "d": 16, "m_max": 0.2, "w_img": W_IMG}},
+                  "latent": {"basis": "cellrand", "d": 16, "m_max": 0.2, "snap": True, "w_img": W_IMG}},
         "text": {"d": 16, "m_max": 1.0, "w_txt": W_TXT, "batch_size": 1,  # batched SONAR decoding is batch-dependent
                  "ortho": ["fragmentation", "character_noise", "saliency"]},  # MoST orthographic genes (2026-12-01)
         "optimizer": {"algorithm": "mmba", "proximity_only": True, "mmba": {"eps": 0.001, "tau": 0.0}}}
