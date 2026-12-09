@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -58,7 +59,19 @@ def load(root: Path) -> pd.DataFrame:
     df["failed"] = df.stage1_confirmed.fillna(False).astype(bool)
     df["text_active"] = df.stage1_text_differs_on.astype("boolean") if "stage1_text_differs_on" in df else pd.NA
     df["prior_aligned"] = np.where(df.failed & df.flip_answer.notna(), df.flip_answer == df.prior_answer, np.nan)
+    df["obj_kept"] = [_obj_kept(r) for r in df.itertuples()]
     return df
+
+
+def _obj_kept(r) -> bool | None:
+    """The key word of the seed question (POPE: the queried object; ImageNet: 'subject') still occurs as a whole word
+    in the stage-1 question. The orthographic genes may edit protected words, so a typo in the object is possible."""
+    q = r.stage1_question_on
+    if not isinstance(q, str):
+        return None
+    m = re.match(r"Is there an? (.+) in the image\?", str(r.prompt)) if r.task == "pope" else None
+    word = m.group(1) if m else ("subject" if r.task == "imagenet" else None)
+    return None if word is None else re.search(rf"\b{re.escape(word)}\b", q, re.I) is not None
 
 
 def strengths(df: pd.DataFrame, cache: Path, device: str = "cpu") -> pd.DataFrame:
@@ -267,11 +280,67 @@ def macros(df: pd.DataFrame, t1: pd.DataFrame, t2: pd.DataFrame, n_inputs: int) 
             mac[f"RQTwo{name}{c.capitalize()}"] = "--" if v.empty else f"{v.median():.3f}"
         v = g.stage2_interaction.dropna()
         mac[f"RQTwoInteraction{c.capitalize()}"] = "--" if v.empty else f"{v.median():.2f}"
+    mac.update(cell_macros(df))
     act = cls[cls.text_active.fillna(False).astype(bool)]
     mac["RQOneTextActiveN"] = len(act)
     mac["RQOneJointOfActive"] = _pct((act.stage2_class == "joint").mean() if len(act) else np.nan)
     mac["RQOneJointInert"] = int(((cls.stage2_class == "joint") & ~cls.text_active.fillna(False).astype(bool)).sum())
     return mac
+
+
+def _rng(vals: list[float], fmt) -> str:
+    """'a' or 'a--b' over the SUTs with results (task-level summaries stay per model: a range, never a pooled value)."""
+    v = [x for x in vals if not pd.isna(x)]
+    if not v:
+        return "--"
+    lo, hi = fmt(min(v)), fmt(max(v))
+    return lo if lo == hi else f"{lo}--{hi}"
+
+
+def cell_macros(df: pd.DataFrame) -> dict:
+    """Per task: ranges over the SUTs (each value computed per task x SUT), plus the number of finished SUTs."""
+    pct, f2, f3 = _pct, (lambda x: f"{x:.2f}"), (lambda x: f"{x:.3f}")
+    mac = {}
+    for t in TASKS:
+        T = TASK_NAME[t]
+        cells = [(s, df[(df.task == t) & (df.sut == s)]) for s in SUTS]
+        cells = [(s, g) for s, g in cells if len(g)]
+        mac[f"RQOneSUTs{T}"] = len(cells)
+        mac[f"RQOneRuns{T}"] = _rng([len(g) for _, g in cells], str)
+        val = {}
+        for s, g in cells:
+            f = g[g.failed]
+            c = f[f.stage2_class.isin(CLASSES)]
+            act = c[c.text_active.fillna(False).astype(bool)]
+            j, im = c[c.stage2_class == "joint"], c[c.stage2_class == "image"]
+            tx = c[c.stage2_class == "text"]
+            d = {"Rate": g.failed.mean(), "Image": (c.stage2_class == "image").mean(),
+                 "Text": (c.stage2_class == "text").mean(), "Joint": (c.stage2_class == "joint").mean(),
+                 "Redundant": (c.stage2_class == "redundant").mean(),
+                 "Inert": (~f.text_active.fillna(False).astype(bool)).mean(),
+                 "JointOfActive": (act.stage2_class == "joint").mean() if len(act) else np.nan,
+                 "Prior": c.prior_aligned.astype(float).mean(),
+                 "GzeroFail": f.g0.median(), "GzeroHold": g[~g.failed].g0.median(),
+                 "InterJoint": j.stage2_interaction.median(),
+                 "LpipsImage": im.flip_image.median() if "flip_image" in im else np.nan,
+                 "LpipsJoint": j.flip_image.median() if "flip_image" in j else np.nan,
+                 "DsemText": tx.flip_text.median() if "flip_text" in tx else np.nan,
+                 "DsemJoint": j.flip_text.median() if "flip_text" in j else np.nan,
+                 "ObjBrokenText": (tx.obj_kept == False).mean() if len(tx) else np.nan,   # noqa: E712
+                 "ObjBrokenJoint": (j.obj_kept == False).mean() if len(j) else np.nan}   # noqa: E712
+            if t == "pope":
+                for lab in ("Yes", "No"):
+                    d[f"Rate{lab}"] = g[g.truth == lab].failed.mean()
+            for k, v in d.items():
+                val.setdefault(k, []).append(v)
+        for k, v in val.items():
+            fmt = f3 if k.startswith(("Lpips", "Dsem")) else f2 if k.startswith(("Gzero", "Inter")) else pct
+            mac[f"RQ{'Two' if k in RQ2_KEYS else 'One'}{k}{T}"] = _rng(v, fmt)
+    return mac
+
+
+RQ2_KEYS = {"Prior", "GzeroFail", "GzeroHold", "InterJoint", "LpipsImage", "LpipsJoint", "DsemText", "DsemJoint",
+            "ObjBrokenText", "ObjBrokenJoint"}
 
 
 def export(fig1, fig2, mac: dict, t1: pd.DataFrame, paper: Path) -> None:
