@@ -170,8 +170,9 @@ def boundary_tex(B: pd.DataFrame) -> str:
          r" & & & \multicolumn{2}{c}{original} & \multicolumn{2}{c}{codec recon.} & & & "
          r"\multicolumn{2}{c}{image} & \multicolumn{2}{c}{question} & & \\",
          r"\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){10-11}\cmidrule(lr){12-13}",
-         r"Task & Model & ASR \% [CI] & MS-SSIM & RMSE & MS-SSIM & RMSE & chrF++ & Lev. & MS-SSIM & RMSE & chrF++ & "
-         r"Lev. & fail & hold\\", r"\midrule"]
+         r"Task & Model & ASR \% [CI]$\uparrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & "
+         r"chrF++$\uparrow$ & Lev.$\downarrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & chrF++$\uparrow$ & Lev.$\downarrow$ & "
+         r"fail$\downarrow$ & hold$\downarrow$\\", r"\midrule"]
     for t in TASKS:
         for i, r in enumerate(B[B.task == t].itertuples()):
             asr = "--" if pd.isna(r.asr) else f"{100 * r.asr:.0f} [{100 * r.asr_lo:.0f}, {100 * r.asr_hi:.0f}]"
@@ -188,7 +189,8 @@ def efficiency_tex(E: pd.DataFrame) -> str:
     L = [r"\begin{tabular}{@{}llrrrrr@{}}", r"\toprule",
          r" & & Runtime & SUT eval. & Eval.\ to first & \multicolumn{2}{c}{Aggressiveness}\\",
          r"\cmidrule(l){6-7}",
-         r"Task & Model & per run (s) & per run & failure & image & question\\", r"\midrule"]
+         r"Task & Model & per run (s)$\downarrow$ & per run$\downarrow$ & failure$\downarrow$ & image$\downarrow$ & "
+         r"question$\downarrow$\\", r"\midrule"]
     for t in TASKS:
         for i, r in enumerate(E[E.task == t].itertuples()):
             L.append(f"{_head(t, i)} & {SUT_NAME[r.sut]} & {_f(r.runtime_s, 0)} & {_f(r.evals, 0)} & "

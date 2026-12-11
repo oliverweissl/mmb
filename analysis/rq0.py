@@ -182,8 +182,8 @@ def _panel(ax, d: pd.DataFrame, ylabel: str, title: str, sel: float | None = Non
     ax.axvline(0.5, ls="--", color="0.5", lw=0.7)
     ax.set_xlim(0, 1)
     ax.set_ylim(max(0.0, d.real.min() - .03), 1.0)
-    ax.set_xlabel("Effectiveness")
-    ax.set_ylabel(ylabel)
+    ax.set_xlabel("Effectiveness ↑")
+    ax.set_ylabel(ylabel + " ↑")
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_box_aspect(1)
     n, nc = len(handles), 5  # matplotlib fills legend columns first: reorder so the entries read left to right
@@ -219,7 +219,7 @@ def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
     ax.set_yticks(range(len(wt)), [f"{w:g}" for w in wt], fontsize=7)
     ax.set_xlabel(r"$w_\mathrm{img}$ (search order)")
     ax.set_ylabel(r"$w_\mathrm{txt}$ (search order)")
-    ax.set_title("balance score", fontsize=9)
+    ax.set_title("balance score ↑", fontsize=9)
     ax.set_box_aspect(1)
     fig.colorbar(h, ax=ax, fraction=0.046, pad=0.03)
     return fig, best
