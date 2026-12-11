@@ -2,9 +2,11 @@
 space for one run.  Every scored input of the run is one point: its vector of
 candidate log-probabilities (log-softmax over the K candidates), coloured by the
 predicted answer (limited to the true answer and its competitor).  The decision
-boundary is approximated by the shallowest decision tree on the projection that
-puts no scored input on the wrong side; its axis-parallel region of the
-competitor is shaded.  The four inputs of the stage-2 square (seed, image part
+boundary is approximated by 200 decision trees, each the shallowest tree that
+separates the answers exactly on a random rotation of the projection; their
+averaged vote gives a fine, almost curved boundary, and no scored input lies on
+the wrong side of it.  The region of the competitor is
+shaded.  The four inputs of the stage-2 square (seed, image part
 alone, question part alone, both) are marked, joined by the arrows of the
 square, and point to their examples."""
 import json, sys, textwrap
@@ -23,6 +25,22 @@ RUN = Path("runs/RQ1/runs/imagenet/internvl/RQ1_imagenet_internvl_seed_106_17966
 BLUE, RED = "#1a5fb4", "#b3261e"
 
 
+def rotated_trees(Z, y, n=200, seed=0):
+    """Shallowest exact decision tree on each of n random rotations of the plane."""
+    out = []
+    for th in np.random.default_rng(seed).uniform(0, np.pi / 2, n):
+        Rm = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+        for depth in range(1, 30):
+            t = DecisionTreeClassifier(max_depth=depth, random_state=0).fit(Z @ Rm, y)
+            if (t.predict(Z @ Rm) == y).all():
+                out.append((Rm, t)); break
+    return out
+
+
+def vote(trees, P):
+    return np.mean([t.predict(P @ Rm) for Rm, t in trees], axis=0)
+
+
 def lsm(L):
     L = np.asarray(L, float)
     return L - np.logaddexp.reduce(L, axis=1, keepdims=True)
@@ -39,18 +57,14 @@ def main(paper):
     am = L.argmax(1); keep = np.isin(am, [truth, comp])
     four = lsm(np.stack([st["anchor_logprobs"], *cl.logprobs]))
     pca = PCA(2).fit(L[keep]); Z = pca.transform(L[keep]); F = pca.transform(four); y = (am[keep] == truth).astype(int)
-    for depth in range(1, 30):                                            # shallowest tree without a misplaced input
-        tree = DecisionTreeClassifier(max_depth=depth, random_state=0).fit(Z, y)
-        if (tree.predict(Z) == y).all():
-            break
-    else:
-        raise RuntimeError("no tree separates the answers")
+    trees = rotated_trees(Z, y)
 
     fig, ax = plt.subplots(figsize=(7.0, 5.6))
     pad = 0.15 * (np.r_[Z, F].max(0) - np.r_[Z, F].min(0))
     lo, hi = np.r_[Z, F].min(0) - pad, np.r_[Z, F].max(0) + pad
-    U, V = np.meshgrid(np.linspace(lo[0], hi[0], 800), np.linspace(lo[1], hi[1], 800))
-    D = tree.predict(np.c_[U.ravel(), V.ravel()]).reshape(U.shape).astype(float)
+    assert ((vote(trees, Z) >= 0.5) == (y == 1)).all(), "no scored input may lie on the wrong side"
+    U, V = np.meshgrid(np.linspace(lo[0], hi[0], 500), np.linspace(lo[1], hi[1], 500))
+    D = vote(trees, np.c_[U.ravel(), V.ravel()]).reshape(U.shape)
     ax.contourf(U, V, D, levels=[-0.5, 0.5], colors=["0.88"])
     ax.contour(U, V, D, levels=[0.5], colors="0.3", linewidths=1.2, linestyles="--")
     ax.scatter(Z[y == 1, 0], Z[y == 1, 1], s=6, c=BLUE, alpha=0.35, lw=0, label=f"answer {cats[truth]}")
@@ -89,7 +103,7 @@ def main(paper):
     out = Path("runs/RQ1/analysis"); out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "decision_space.png", dpi=150, bbox_inches="tight")
     print(dict(n=int(keep.sum()), truth=cats[truth], comp=cats[comp], flips=int((y == 0).sum()),
-               F=F.round(2).tolist(), depth=depth, leaves=int(tree.get_n_leaves())))
+               F=F.round(2).tolist()))
 
 
 if __name__ == "__main__":
