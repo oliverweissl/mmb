@@ -3,7 +3,7 @@ space for one run.  Every scored input of the run is one point: its vector of
 candidate log-probabilities (log-softmax over the K candidates), coloured by
 the predicted answer (limited to the true answer and its competitor).  The
 decision boundary is approximated by an RBF-SVM fitted to the predicted
-answers in the projection.  The four inputs of the stage-2 square (seed, image
+answers in the projection, tuned so that it misclassifies no scored input.  The four inputs of the stage-2 square (seed, image
 part alone, question part alone, both) are marked, joined by the arrows of the
 square, and point to their examples."""
 import json, sys, textwrap
@@ -37,7 +37,7 @@ def main(paper):
     am = L.argmax(1); keep = np.isin(am, [truth, comp])
     four = lsm(np.stack([st["anchor_logprobs"], *cl.logprobs]))
     pca = PCA(2).fit(L[keep]); Z = pca.transform(L[keep]); F = pca.transform(four); y = (am[keep] == truth).astype(int)
-    svm = SVC(kernel="rbf", class_weight="balanced", C=10, gamma="scale").fit(np.r_[Z, F], np.r_[y, [1, int(cl.argmax[0] == truth), int(cl.argmax[1] == truth), int(cl.argmax[2] == truth)]])
+    svm = SVC(kernel="rbf", class_weight="balanced", C=100, gamma=1.0).fit(np.r_[Z, F], np.r_[y, [1, int(cl.argmax[0] == truth), int(cl.argmax[1] == truth), int(cl.argmax[2] == truth)]])
 
     fig, ax = plt.subplots(figsize=(7.0, 5.6))
     pad = 0.15 * (np.r_[Z, F].max(0) - np.r_[Z, F].min(0))
@@ -75,13 +75,14 @@ def main(paper):
     ax.set_xlabel(f"PC 1 ({pca.explained_variance_ratio_[0]:.0%})"); ax.set_ylabel(f"PC 2 ({pca.explained_variance_ratio_[1]:.0%})")
     ax.set_xticks([]); ax.set_yticks([])
     ax.text(0.08, 0.86, cats[truth], transform=ax.transAxes, fontsize=11, color=BLUE, ha="center")
-    ax.text(0.93, 0.90, cats[comp], transform=ax.transAxes, fontsize=11, color=RED, ha="center", va="center")
+    rc = Z[y == 0].mean(0)                                                      # label next to the target region
+    ax.annotate(cats[comp], rc, xytext=(18, 4), textcoords="offset points", fontsize=11, color=RED, va="center")
     for s in ax.spines.values(): s.set_visible(False)
     fig.savefig(Path(paper) / "figures" / "decision_space.pdf", bbox_inches="tight")
     out = Path("runs/RQ1/analysis"); out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "decision_space.png", dpi=150, bbox_inches="tight")
     print(dict(n=int(keep.sum()), truth=cats[truth], comp=cats[comp], flips=int((y == 0).sum()),
-               var=pca.explained_variance_ratio_.round(3).tolist(), F=F.round(2).tolist(), svm_acc=svm.score(Z, y)))
+               var=pca.explained_variance_ratio_.round(3).tolist(), F=F.round(2).tolist(), blue_in_red=int(((svm.predict(Z) == 0) & (y == 1)).sum()), red_in_blue=int(((svm.predict(Z) == 1) & (y == 0)).sum())))
 
 
 if __name__ == "__main__":
