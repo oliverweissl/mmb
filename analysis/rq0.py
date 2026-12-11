@@ -139,8 +139,13 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
     return T
 
 
-# one colour per binary-search step (10 steps at most), sampled from a sequential map: early steps dark, late steps light
-STEP_COLOURS = [plt.get_cmap("viridis")(x) for x in np.linspace(0.0, 0.88, 10)]
+# colour by weight on one scale for both channels (w in [1, 5]): brighter = lower weight, darker = higher weight
+W_RANGE = (1.0, 5.0)
+
+
+def weight_colour(w: float):
+    t = (w - W_RANGE[0]) / (W_RANGE[1] - W_RANGE[0])
+    return plt.get_cmap("viridis")(0.9 - 0.85 * t)
 
 
 def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
@@ -156,7 +161,7 @@ def _panel(ax, d: pd.DataFrame, ylabel: str, title: str):
     (horizontal) and of realism (vertical), thin lines = whiskers (1.5 IQR)."""
     handles = []
     for w, g in sorted(d.groupby("weight"), key=lambda t: t[1].step.iloc[0]):
-        c = STEP_COLOURS[int(g.step.iloc[0])]
+        c = weight_colour(w)
         xl, x1, xm, x3, xh = _box(g.eff)
         yl, y1, ym, y3, yh = _box(g.real)
         ax.plot([xl, xh], [ym, ym], color=c, lw=0.9, solid_capstyle="butt")
