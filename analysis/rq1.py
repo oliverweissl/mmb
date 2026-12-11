@@ -130,14 +130,30 @@ def _rows(df: pd.DataFrame):
             yield t, s, df[(df.task == t) & (df.sut == s)]
 
 
+CLASSES = ("image", "text", "redundant", "joint")
+
+
+def stage2_class(run: str):
+    """Which applications of the failing corruption flip the answer on their own (stage 2):
+    image part alone only (image), question part alone only (text), either alone (redundant),
+    or only both together (joint)."""
+    p = Path(run) / "stage2_isolation.json"
+    if not p.exists():
+        return None
+    j = json.loads(p.read_text())
+    i, x, b = j["fail_img"], j["fail_txt"], j["fail_both"]
+    return "redundant" if i and x else "image" if i else "text" if x else "joint" if b else None
+
+
 def boundary_table(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for t, s, g in _rows(df):
         f = g[g.found.astype(bool)]
         lo, hi = wilson(len(f), len(g))
         med = lambda c: f[c].median() if len(f) else np.nan
+        cls = f.run.map(stage2_class)
         rows.append(dict(task=t, sut=s, runs=len(g), found=len(f), asr=len(f) / len(g) if len(g) else np.nan,
-                         asr_lo=lo, asr_hi=hi, **{c: med(c) for c in (
+                         asr_lo=lo, asr_hi=hi, **{f"asr_{c}": (cls == c).sum() / len(g) if len(g) else np.nan for c in CLASSES}, **{c: med(c) for c in (
                              "msssim_orig", "rmse_orig", "msssim_recon", "rmse_recon", "chrf_seed", "lev_seed",
                              "msssim_pair", "rmse_pair", "chrf_pair", "lev_pair")},
                          g_on=f.g_on.abs().median() if len(f) else np.nan,
@@ -164,20 +180,24 @@ def _head(t: str, i: int) -> str:
 
 
 def boundary_tex(B: pd.DataFrame) -> str:
-    L = [r"\begin{tabular}{@{}llrrrrrrrrrrrrr@{}}", r"\toprule",
-         r" & & & \multicolumn{4}{c}{Image to seed} & \multicolumn{2}{c}{Question to seed} & "
+    shown = [c for c in CLASSES if B[f"asr_{c}"].fillna(0).gt(0).any()]      # drop classes that never occur
+    k = len(shown)
+    sh = lambda a, b: f"{a + k}-{b + k}"
+    L = [r"\begin{tabular}{@{}ll" + "r" * (1 + k) + r"rrrrrrrrrrrr@{}}", r"\toprule",
+         r" & & \multicolumn{" + str(1 + k) + r"}{c}{ASR \%} & \multicolumn{4}{c}{Image to seed} & \multicolumn{2}{c}{Question to seed} & "
          r"\multicolumn{4}{c}{Failing vs.\ non-failing input} & \multicolumn{2}{c}{Equilibrium $|g|$}\\",
-         r"\cmidrule(lr){4-7}\cmidrule(lr){8-9}\cmidrule(lr){10-13}\cmidrule(l){14-15}",
-         r" & & & \multicolumn{2}{c}{original} & \multicolumn{2}{c}{codec recon.} & & & "
+         r"\cmidrule(lr){3-" + str(3 + k) + "}" + rf"\cmidrule(lr){{{sh(4, 7)}}}\cmidrule(lr){{{sh(8, 9)}}}\cmidrule(lr){{{sh(10, 13)}}}\cmidrule(l){{{sh(14, 15)}}}",
+         r" & & & \multicolumn{" + str(k) + r"}{c}{decomposition} & \multicolumn{2}{c}{original} & \multicolumn{2}{c}{codec recon.} & & & "
          r"\multicolumn{2}{c}{image} & \multicolumn{2}{c}{question} & & \\",
-         r"\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){10-11}\cmidrule(lr){12-13}",
-         r"Task & Model & ASR \% [CI]$\uparrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & "
+         r"\cmidrule(lr){4-" + str(3 + k) + "}" + rf"\cmidrule(lr){{{sh(4, 5)}}}\cmidrule(lr){{{sh(6, 7)}}}\cmidrule(lr){{{sh(10, 11)}}}\cmidrule(lr){{{sh(12, 13)}}}",
+         r"Task & Model & total [CI]$\uparrow$ & " + " & ".join(shown) + r" & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & "
          r"chrF++$\uparrow$ & Lev.$\downarrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & chrF++$\uparrow$ & Lev.$\downarrow$ & "
          r"fail$\downarrow$ & hold$\downarrow$\\", r"\midrule"]
     for t in TASKS:
         for i, r in enumerate(B[B.task == t].itertuples()):
             asr = "--" if pd.isna(r.asr) else f"{100 * r.asr:.0f} [{100 * r.asr_lo:.0f}, {100 * r.asr_hi:.0f}]"
-            L.append(f"{_head(t, i)} & {SUT_NAME[r.sut]} & {asr} & {_f(r.msssim_orig)} & {_f(r.rmse_orig, 3)} & "
+            dec = " & ".join(_f(100 * getattr(r, f"asr_{c}"), 0) for c in shown)
+            L.append(f"{_head(t, i)} & {SUT_NAME[r.sut]} & {asr} & {dec} & {_f(r.msssim_orig)} & {_f(r.rmse_orig, 3)} & "
                      f"{_f(r.msssim_recon)} & {_f(r.rmse_recon, 3)} & {_f(r.chrf_seed)} & {_f(r.lev_seed, 0)} & "
                      f"{_f(r.msssim_pair, 4)} & {_f(r.rmse_pair, 4)} & {_f(r.chrf_pair)} & {_f(r.lev_pair, 0)} & "
                      f"{_f(r.g_on)} & {_f(r.g_off)}\\\\")
