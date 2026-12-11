@@ -5,7 +5,8 @@ all (w_img, w_txt) pairs.
                (0: still sure of the truth, 0.5: decision boundary, > 0.5: flipped)
   real_img   = OpenCLIP bigG cosine of the closest-approach image to the seed; real_txt = chrF++ against the seed question
   rank realism: each channel's realism as its percentile rank among all runs of that channel (comparable across channels)
-  balanced   = Bayesian Wilcoxon signed-rank BF01 > 3 on eff AND on rank realism (paired over task x model x input)
+  balanced   = Bayesian Wilcoxon signed-rank BF01 > 3 on eff (paired over task x model x input); BF01 on rank realism
+               is computed too but not used
   score      = balance score from the four per-pair means eff_img, eff_txt, rank real_img, rank real_txt:
                1 - (|eff_img - eff_txt| + |real_img - real_txt|) / 2   (0..1, 1 = both channels equal on both)
 
@@ -134,40 +135,59 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
     T = pd.DataFrame(rows)
     bf = C.pivot_table(index=["w_img", "w_txt"], columns="measure", values="bf01").add_prefix("bf01_").reset_index()
     T = T.merge(bf, on=["w_img", "w_txt"])
-    T["balanced"] = (T.bf01_eff > BF_MIN) & (T.bf01_real > BF_MIN)
+    T["balanced"] = T.bf01_eff > BF_MIN  # balance on effectiveness only (authors, 2026-12-11); BF01 on realism kept in pairs.csv
     T["score"] = 1 - ((T.eff_img - T.eff_txt).abs() + (T.real_img - T.real_txt).abs()) / 2
     return T
 
 
+def _kde(x, y, bw: float = 1.0):
+    """Gaussian KDE (Scott bandwidth of the original runs) with reflection at eff = 0, eff = 1 and real = 1, so no
+    density leaks past the bounds of either measure."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    H = np.cov(np.vstack([x, y])) * (bw * len(x) ** (-1 / 6)) ** 2 + np.eye(2) * 1e-6
+    Hi = np.linalg.inv(H)
+    xs = np.concatenate([x, -x, 2 - x, x, -x, 2 - x])
+    ys = np.concatenate([y, y, y, 2 - y, 2 - y, 2 - y])
+    C = np.vstack([xs, ys])
+
+    def f(P):
+        D = P[:, :, None] - C[:, None, :]
+        q = np.einsum("inm,ij,jnm->nm", D, Hi, D)
+        return np.exp(-0.5 * q).sum(1) / len(x)
+    return f
+
+
 def _panel(ax, d: pd.DataFrame, ylabel: str, title: str):
+    """Per tested weight the region holding the densest half of its runs."""
     cmap = plt.get_cmap("tab10")
-    for w, g in d.groupby("weight"):
+    y0 = max(0.0, d.real.min() - .05)
+    X, Y = np.meshgrid(np.linspace(0, 1, 160), np.linspace(y0, 1, 160))
+    G = np.vstack([X.ravel(), Y.ravel()])
+    handles = []
+    for w, g in sorted(d.groupby("weight"), key=lambda t: t[1].step.iloc[0]):
         c = cmap(int(g.step.iloc[0]))
-        xy = np.vstack([g.eff, g.real])
-        kde = stats.gaussian_kde(xy)
-        X, Y = np.meshgrid(np.linspace(0, 1, 200), np.linspace(d.real.min() - .05, 1.0, 200))
-        Z = kde(np.vstack([X.ravel(), Y.ravel()])).reshape(X.shape)
-        lv = np.quantile(kde(xy), 0.5)  # contour that holds the densest half of the runs
-        ax.contourf(X, Y, Z, levels=[lv, Z.max()], colors=[c], alpha=0.2)
-        ax.contour(X, Y, Z, levels=[lv], colors=[c], linewidths=0.8)
-    for w, g in d.groupby("weight"):
-        c = cmap(int(g.step.iloc[0]))
-        ax.scatter(g.eff.mean(), g.real.mean(), s=28, color=c, edgecolor="black", lw=0.6, zorder=3)
-        ax.annotate(f"{w:g}", (g.eff.mean(), g.real.mean()), xytext=(4, 3), textcoords="offset points", fontsize=7, zorder=4)
+        f = _kde(g.eff.to_numpy(), g.real.to_numpy())
+        Z = f(G).reshape(X.shape)
+        at = f(np.vstack([g.eff, g.real]))
+        l50 = np.quantile(at, 0.5)
+        ax.contourf(X, Y, Z, levels=[l50, np.inf], colors=[c], alpha=0.22)
+        ax.contour(X, Y, Z, levels=[l50], colors=[c], linewidths=1.3)
+        handles.append(plt.Line2D([], [], color=c, lw=6, alpha=0.6, label=f"{w:g}"))
     ax.axvline(0.5, ls="--", color="0.5", lw=0.7)
     ax.set_xlim(0, 1)
-    ax.set_ylim(d.real.min() - .05, 1.0)
+    ax.set_ylim(y0, 1.0)
     ax.set_xlabel(r"$\mathrm{eff}$")
     ax.set_ylabel(ylabel)
-    ax.set_title(title, fontsize=9)
     ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(handles=handles, title=f"{title}: $w$ in search order", title_fontsize=8, fontsize=7, ncol=5,
+              loc="lower center", bbox_to_anchor=(0.5, 1.01), frameon=False, handlelength=1.2, columnspacing=0.8)
 
 
 def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
-    fig = plt.figure(figsize=(13, 3.9))
+    fig = plt.figure(figsize=(13, 4.4))
     gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.1], wspace=0.3)
-    _panel(fig.add_subplot(gs[0]), im, r"$\mathrm{real}_\mathrm{img}$", "image only")
-    _panel(fig.add_subplot(gs[1]), tx, r"$\mathrm{real}_\mathrm{txt}$", "question only")
+    _panel(fig.add_subplot(gs[0]), im, r"$\mathrm{real}_\mathrm{img}$", "image")
+    _panel(fig.add_subplot(gs[1]), tx, r"$\mathrm{real}_\mathrm{txt}$", "question")
     ax = fig.add_subplot(gs[2])
     wi, wt = im.attrs["order"], tx.attrs["order"]
     S = T.pivot(index="w_txt", columns="w_img", values="score").loc[wt, wi].to_numpy()
