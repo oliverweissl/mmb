@@ -183,28 +183,26 @@ def boundary_tex(B: pd.DataFrame) -> str:
     shown = [c for c in CLASSES if B[f"asr_{c}"].fillna(0).gt(0).any()]      # drop classes that never occur
     k = len(shown)
     sh = lambda a, b: f"{a + k}-{b + k}"
-    L = [r"\begin{tabular}{@{}ll" + "r" * (1 + k) + r"rrrrrrrrrrrr@{}}", r"\toprule",
-         r" & & \multicolumn{" + str(1 + k) + r"}{c}{ASR \%} & \multicolumn{4}{c}{Image to seed} & \multicolumn{2}{c}{Question to seed} & "
-         r"\multicolumn{4}{c}{Failing vs.\ non-failing input} & \multicolumn{2}{c}{Equilibrium $|g|$}\\",
-         r"\cmidrule(lr){3-" + str(3 + k) + "}" + rf"\cmidrule(lr){{{sh(4, 7)}}}\cmidrule(lr){{{sh(8, 9)}}}\cmidrule(lr){{{sh(10, 13)}}}\cmidrule(l){{{sh(14, 15)}}}",
-         r" & & & \multicolumn{" + str(k) + r"}{c}{decomposition} & \multicolumn{2}{c}{original} & \multicolumn{2}{c}{codec recon.} & & & "
-         r"\multicolumn{2}{c}{image} & \multicolumn{2}{c}{question} & & \\",
-         r"\cmidrule(lr){4-" + str(3 + k) + "}" + rf"\cmidrule(lr){{{sh(4, 5)}}}\cmidrule(lr){{{sh(6, 7)}}}\cmidrule(lr){{{sh(10, 11)}}}\cmidrule(lr){{{sh(12, 13)}}}",
-         r"Task & Model & total [CI]$\uparrow$ & " + " & ".join(shown) + r" & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & "
-         r"chrF++$\uparrow$ & Lev.$\downarrow$ & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & chrF++$\uparrow$ & Lev.$\downarrow$ & "
-         r"fail$\downarrow$ & hold$\downarrow$\\", r"\midrule"]
+    L = [r"\begin{tabular}{@{}ll" + "r" * (1 + k) + r"rrrrrrrr@{}}", r"\toprule",
+         r" & & \multicolumn{" + str(1 + k) + r"}{c}{ASR \%} & \multicolumn{4}{c}{Image to seed} & "
+         r"\multicolumn{2}{c}{Question to seed} & \multicolumn{2}{c}{Equilibrium $|g|$}\\",
+         r"\cmidrule(lr){3-" + str(3 + k) + "}" + rf"\cmidrule(lr){{{sh(4, 7)}}}\cmidrule(lr){{{sh(8, 9)}}}\cmidrule(l){{{sh(10, 11)}}}",
+         r" & & & \multicolumn{" + str(k) + r"}{c}{decomposition} & \multicolumn{2}{c}{original} & "
+         r"\multicolumn{2}{c}{codec recon.} & & & & \\",
+         r"\cmidrule(lr){4-" + str(3 + k) + "}" + rf"\cmidrule(lr){{{sh(4, 5)}}}\cmidrule(lr){{{sh(6, 7)}}}",
+         r"Task & Model & total [CI]$\uparrow$ & " + " & ".join(shown) + r" & MS-SSIM$\uparrow$ & RMSE$\downarrow$ & "
+         r"MS-SSIM$\uparrow$ & RMSE$\downarrow$ & chrF++$\uparrow$ & Lev.$\downarrow$ & fail$\downarrow$ & hold$\downarrow$\\",
+         r"\midrule"]
     for t in TASKS:
         for i, r in enumerate(B[B.task == t].itertuples()):
             asr = "--" if pd.isna(r.asr) else f"{100 * r.asr:.0f} [{100 * r.asr_lo:.0f}, {100 * r.asr_hi:.0f}]"
             dec = " & ".join(_f(100 * getattr(r, f"asr_{c}"), 0) for c in shown)
             L.append(f"{_head(t, i)} & {SUT_NAME[r.sut]} & {asr} & {dec} & {_f(r.msssim_orig)} & {_f(r.rmse_orig, 3)} & "
                      f"{_f(r.msssim_recon)} & {_f(r.rmse_recon, 3)} & {_f(r.chrf_seed)} & {_f(r.lev_seed, 0)} & "
-                     f"{_f(r.msssim_pair, 4)} & {_f(r.rmse_pair, 4)} & {_f(r.chrf_pair)} & {_f(r.lev_pair, 0)} & "
                      f"{_f(r.g_on)} & {_f(r.g_off)}\\\\")
         if t != TASKS[-1]:
             L.append(r"\midrule")
     return "\n".join(L + [r"\bottomrule", r"\end{tabular}"]) + "\n"
-
 
 def efficiency_tex(E: pd.DataFrame) -> str:
     L = [r"\begin{tabular}{@{}llrrrrr@{}}", r"\toprule",
