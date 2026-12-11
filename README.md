@@ -20,9 +20,9 @@ Nothing is redistributed. Images go under `~/data`:
 
 ## Run
 
-The experimental setup (configs, seed inputs, queue) is being rebuilt. One run: `python run.py <config.yaml> --device cuda`. Analysis: `python -m analysis.collect <runs_root> --out <csv>`, then `analysis.stats`, `analysis.plots`, `analysis.export`.
+The experimental setup (configs, seed inputs, queue) is being rebuilt. One run: `python run.py <config.yaml> --device cuda`. The analysis is being redone; the run drivers `RQ0.sh` / `RQ1.sh` stay.
 
-**RQ0 (operator calibration).** `./RQ0.sh` runs the binary search over `w_img` and `w_txt` (rule and parameters in `study/rq0/rq0.py`, inputs in `study/rq0/inputs.yaml`) into `runs/RQ0/`; it is resumable. `jupyter nbconvert --to notebook --execute --inplace RQ0.ipynb` reproduces the tables and the figure and writes `figures/rq0.pdf` and `generated/rq0.tex` into the paper (`MMB_PAPER`). Smoke test: `RQ0_SMOKE=1 RQ0_ROOT=runs/RQ0_SMOKE RQ0_MAX_STEPS=2 ./RQ0.sh`.
+**RQ0 (operator calibration).** `./RQ0.sh` runs the binary search over `w_img` and `w_txt` (rule and parameters in `study/rq0/rq0.py`, inputs in `study/rq0/inputs.yaml`) into `runs/RQ0/`; it is resumable. Smoke test: `RQ0_SMOKE=1 RQ0_ROOT=runs/RQ0_SMOKE RQ0_MAX_STEPS=2 ./RQ0.sh`.
 
 A run writes `runs/<exp>/<task>/<sut>/<arm>/s<seed>/<run>/`: `trace.parquet` (one row per model call), `stats.json`, `min_cross.*`, `first_cross.*` and `boundary_pair.json`.
 
@@ -32,7 +32,6 @@ Replication package, not a library; run everything from the repository root.
 
 - `run.py`: one test-input generation run from a YAML config.
 - `mmb/`: the test-input generation pipeline only: `manipulators/` (latent image and latent text blocks), `sut/` (VLM scorers), `optimizers/` (MMBA and baselines), `objectives/`, `pipeline/` (config, seeds, tester loop, trace writer, resume), `core.py` (interfaces).
-- `analysis/`: everything after generation: collection, statistics, figures, paper export, validity proxies.
 
 ## Licences
 
