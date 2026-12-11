@@ -44,11 +44,11 @@ def main(paper):
     lo, hi = np.r_[Z, F].min(0) - pad, np.r_[Z, F].max(0) + pad
     U, V = np.meshgrid(np.linspace(lo[0], hi[0], 300), np.linspace(lo[1], hi[1], 300))
     D = svm.decision_function(np.c_[U.ravel(), V.ravel()]).reshape(U.shape)
-    ax.contourf(U, V, D, levels=[-1e9, 0, 1e9], colors=["#f4c7c3", "#cfe2f3"], alpha=0.8)
-    ax.contour(U, V, D, levels=[0], colors="k", linewidths=1.4, linestyles="--")
+    ax.contourf(U, V, D, levels=[-1e9, 0], colors=["0.88"])
+    ax.contour(U, V, D, levels=[0], colors="0.3", linewidths=1.2, linestyles="--")
     ax.scatter(Z[y == 1, 0], Z[y == 1, 1], s=6, c=BLUE, alpha=0.35, lw=0, label=f"answer {cats[truth]}")
     ax.scatter(Z[y == 0, 0], Z[y == 0, 1], s=10, c=RED, alpha=0.8, lw=0, label=f"answer {cats[comp]}")
-    names = ["seed", "image part", "question part", "both"]
+    names = ["seed", "image", "text", "both"]
     ok = [1] + [int(a == truth) for a in cl.argmax]
     kw = dict(arrowstyle="-|>", lw=1.4, color="0.15", shrinkA=6, shrinkB=6, mutation_scale=12)
     for a, b in [(0, 1), (0, 2), (1, 3), (2, 3)]:
@@ -59,20 +59,22 @@ def main(paper):
     q0, q1 = s2["seed_question"], s2["question_txt"]
     ex = [(orig, q0), (on, q0), (orig, q1), (on, q1)]
     g = [st["anchor_g"], s2["g_img"], s2["g_txt"], s2["g_both"]]
-    spots = [(0.12, 0.20), (0.36, 0.83), (0.62, 0.17), (0.88, 0.83)]       # axes-fraction positions of the examples
+    spots = [(0.12, 0.20), (0.36, 0.83), (0.62, 0.17), (0.90, 0.17)]       # axes-fraction positions of the examples
     for i in range(4):
         box = VPacker(children=[TextArea(names[i], textprops=dict(fontsize=8, weight="bold")),
                                 OffsetImage(np.asarray(ex[i][0]), zoom=0.55),
-                                TextArea("\n".join(textwrap.wrap(ex[i][1], 24)) + f"\n{cats[int(np.argmax(four[i]))]}, $g={g[i]:.2f}$",
+                                TextArea("\n".join(textwrap.wrap(ex[i][1], 24)) + f"\nanswer: {cats[int(np.argmax(four[i]))]}",
                                          textprops=dict(fontsize=6.5, family="monospace"))], align="center", pad=1, sep=2)
         ab = AnnotationBbox(box, F[i], xybox=spots[i], xycoords="data", boxcoords="axes fraction",
-                            bboxprops=dict(edgecolor=BLUE if ok[i] else RED, lw=1.5, boxstyle="round,pad=0.3"),
+                            frameon=False,
                             arrowprops=dict(arrowstyle="<-", color="0.4", lw=0.9, shrinkA=0, shrinkB=6))
         ax.add_artist(ab)
     ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1])
     ax.set_xlabel(f"PC 1 ({pca.explained_variance_ratio_[0]:.0%})"); ax.set_ylabel(f"PC 2 ({pca.explained_variance_ratio_[1]:.0%})")
     ax.set_xticks([]); ax.set_yticks([])
-    ax.legend(loc="lower right", fontsize=7, frameon=True)
+    ax.text(0.08, 0.86, cats[truth], transform=ax.transAxes, fontsize=11, color=BLUE, ha="center")
+    ax.text(0.93, 0.90, cats[comp], transform=ax.transAxes, fontsize=11, color=RED, ha="center", va="center")
+    for s in ax.spines.values(): s.set_visible(False)
     fig.savefig(Path(paper) / "figures" / "decision_space.pdf", bbox_inches="tight")
     out = Path("runs/RQ1/analysis"); out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "decision_space.png", dpi=150, bbox_inches="tight")
