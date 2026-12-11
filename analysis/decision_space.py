@@ -1,83 +1,83 @@
-"""Decision-space figure: the image part and the question part of one failing
-corruption span a plane (mu_img, mu_txt) in [0,1]^2 around the seed.  The four
-corners are the seed, the image part alone, the question part alone and both
-(the commutation square of stage 2).  The margin g is known at the corners and
-at the bisection points of stage 1 (diagonal) and stage 2 (edges); the
-decision boundary g = 0 is approximated by a thin-plate RBF through them.
-DRAFT for the authors' feedback."""
+"""Decision-space figure (DRAFT): a 2-D PCA projection of the SUT's decision
+space for one run.  Every scored input of the run is one point: its vector of
+candidate log-probabilities (log-softmax over the K candidates), coloured by
+the predicted answer (limited to the true answer and its competitor).  The
+decision boundary is approximated by an RBF-SVM fitted to the predicted
+answers in the projection.  The four inputs of the stage-2 square (seed, image
+part alone, question part alone, both) are marked, joined by the arrows of the
+square, and point to their examples."""
 import json, sys, textwrap
 from pathlib import Path
-import numpy as np
+import numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.offsetbox import OffsetImage, AnnotationBbox
+from matplotlib.offsetbox import OffsetImage, AnnotationBbox, VPacker, TextArea
 from PIL import Image
-from scipy.interpolate import RBFInterpolator
+from sklearn.decomposition import PCA
+from sklearn.svm import SVC
 
-RUN = Path("runs/RQ1/runs/pope/internvl/RQ1_pope_internvl_seed_124_1796743923")
+RUN = Path("runs/RQ1/runs/imagenet/internvl/RQ1_imagenet_internvl_seed_106_1796681879")
+BLUE, RED = "#1a5fb4", "#b3261e"
 
 
-def points(run):
-    s2 = json.loads((run / "stage2_isolation.json").read_text())
-    bp = json.loads((run / "stage1_boundary_pair.json").read_text())
-    P = [((0, 0), s2["g0"]), ((1, 0), s2["g_img"]), ((0, 1), s2["g_txt"]), ((1, 1), s2["g_both"])]
-    r = bp["lam_off"] / bp["lam_on"]                      # stage-1 common-scale bisection: the diagonal
-    P.append(((r, r), bp["off"]["g"]))
-    for b in s2["bisections"]:                            # stage-2 per-part bisection: the edges
-        for side in ("on", "off"):
-            mu = b["mu_" + side]
-            xy = (mu, 1.0) if b["part"] == "image" else (1.0, mu)
-            if b["other"] == "zero":
-                xy = (mu, 0.0) if b["part"] == "image" else (0.0, mu)
-            P.append((xy, b[side]["g"]))
-    return s2, bp, P
+def lsm(L):
+    L = np.asarray(L, float)
+    return L - np.logaddexp.reduce(L, axis=1, keepdims=True)
 
 
 def main(paper):
-    s2, bp, P = points(RUN)
-    stats = json.loads((RUN / "stats.json").read_text())
-    truth, other = stats.get("pair", ["Yes", "No"])[:2] if "pair" in stats else ("Yes", "No")
-    X = np.array([p for p, _ in P], float); y = np.array([g for _, g in P], float)
-    f = RBFInterpolator(X, y, kernel="thin_plate_spline", smoothing=0.0)
-    u = np.linspace(0.0, 1.0, 300); U, V = np.meshgrid(u, u)
-    G = f(np.c_[U.ravel(), V.ravel()]).reshape(U.shape)
+    st = json.loads((RUN / "stats.json").read_text())
+    s2 = json.loads((RUN / "stage2_isolation.json").read_text())
+    cats = st["categories"]; truth = cats.index(st["anchor_argmax"])
+    tr = pd.read_parquet(RUN / "trace.parquet"); ct = pd.read_parquet(RUN / "canonical_trace.parquet")
+    cl = ct[ct.stage == "stage2_classify"].reset_index(drop=True)          # image alone, question alone, both
+    L = lsm(np.stack(list(tr.logprobs) + list(ct.logprobs)))
+    comp = int(pd.Series(np.r_[tr.argmax, ct.argmax])[lambda a: a != truth].mode()[0])
+    am = L.argmax(1); keep = np.isin(am, [truth, comp])
+    four = lsm(np.stack([st["anchor_logprobs"], *cl.logprobs]))
+    pca = PCA(2).fit(L[keep]); Z = pca.transform(L[keep]); F = pca.transform(four); y = (am[keep] == truth).astype(int)
+    svm = SVC(kernel="rbf", class_weight="balanced", C=10, gamma="scale").fit(np.r_[Z, F], np.r_[y, [1, int(cl.argmax[0] == truth), int(cl.argmax[1] == truth), int(cl.argmax[2] == truth)]])
 
-    fig = plt.figure(figsize=(7.2, 6.4))
-    ax = fig.add_axes([0.27, 0.24, 0.46, 0.46 * 7.2 / 6.4])
-    ax.contourf(U, V, G, levels=[-1e9, 0, 1e9], colors=["#f4c7c3", "#cfe2f3"], alpha=0.9)
-    ax.contour(U, V, G, levels=[0], colors="k", linewidths=1.6, linestyles="--")
-    ax.scatter(X[4:, 0], X[4:, 1], s=10, c=np.where(y[4:] < 0, "#b3261e", "#1a5fb4"), zorder=4, label="bisection points")
-    C = {"seed": (0, 0), "image": (1, 0), "question": (0, 1), "both": (1, 1)}
-    kw = dict(arrowstyle="-|>", lw=1.4, color="0.2", shrinkA=7, shrinkB=7, mutation_scale=12)
-    for a, b, t, xy, rot in [("seed", "image", "+ image part", (0.5, -0.07), 0),
-                             ("seed", "question", "+ question part", (-0.08, 0.5), 90),
-                             ("question", "both", "+ image part", (0.5, 1.035), 0),
-                             ("image", "both", "+ question part", (1.035, 0.5), 90)]:
-        ax.annotate("", C[b], C[a], arrowprops=kw)
-        ax.text(*xy, t, ha="center", va="center", rotation=rot, fontsize=8, color="0.25")
-    for k, (cx, cy) in C.items():
-        g = {"seed": s2["g0"], "image": s2["g_img"], "question": s2["g_txt"], "both": s2["g_both"]}[k]
-        ax.scatter([cx], [cy], s=60, c="#b3261e" if g < 0 else "#1a5fb4", edgecolor="k", zorder=5)
-    ax.set_xlim(-0.12, 1.12); ax.set_ylim(-0.12, 1.12)
-    ax.set_xlabel(r"image part scale $\mu_\mathrm{img}$"); ax.set_ylabel(r"question part scale $\mu_\mathrm{txt}$")
-    ax.text(0.3, 0.35, f"answer {truth}\n$g>0$", ha="center", fontsize=9, color="#1a5fb4")
-    ax.text(0.80, 0.93, f"answer {other}\n$g<0$", ha="right", va="top", fontsize=9, color="#b3261e")
-    ax.set_box_aspect(1)
-
-    orig = Image.open(RUN / "origin.png").convert("RGB"); on = Image.open(RUN / "stage1_on.png").convert("RGB")
-    seedq = s2["seed_question"]; q = s2["question_txt"]
-    tiles = {"seed": (orig, seedq, s2["g0"], (0.15, 0.10)), "image": (on, seedq, s2["g_img"], (0.85, 0.10)),
-             "question": (orig, q, s2["g_txt"], (0.15, 0.68)), "both": (on, q, s2["g_both"], (0.85, 0.68))}
-    for k, (im, qq, g, (fx, fy)) in tiles.items():
-        a = fig.add_axes([fx - 0.08, fy, 0.16, 0.16 * 7.2 / 6.4]); a.imshow(im.resize((160, 160))); a.set_xticks([]); a.set_yticks([])
-        for s in a.spines.values(): s.set_edgecolor("#b3261e" if g < 0 else "#1a5fb4"); s.set_linewidth(2)
-        a.set_title(k, fontsize=9, pad=2)
-        fig.text(fx, fy - 0.01, "\n".join(textwrap.wrap(repr(qq)[1:-1], 22)) + f"\n$g={g:.2f}$", ha="center", va="top", fontsize=7, family="monospace")
+    fig, ax = plt.subplots(figsize=(7.0, 5.6))
+    pad = 0.15 * (np.r_[Z, F].max(0) - np.r_[Z, F].min(0))
+    lo, hi = np.r_[Z, F].min(0) - pad, np.r_[Z, F].max(0) + pad
+    U, V = np.meshgrid(np.linspace(lo[0], hi[0], 300), np.linspace(lo[1], hi[1], 300))
+    D = svm.decision_function(np.c_[U.ravel(), V.ravel()]).reshape(U.shape)
+    ax.contourf(U, V, D, levels=[-1e9, 0, 1e9], colors=["#f4c7c3", "#cfe2f3"], alpha=0.8)
+    ax.contour(U, V, D, levels=[0], colors="k", linewidths=1.4, linestyles="--")
+    ax.scatter(Z[y == 1, 0], Z[y == 1, 1], s=6, c=BLUE, alpha=0.35, lw=0, label=f"answer {cats[truth]}")
+    ax.scatter(Z[y == 0, 0], Z[y == 0, 1], s=10, c=RED, alpha=0.8, lw=0, label=f"answer {cats[comp]}")
+    names = ["seed", "image part", "question part", "both"]
+    ok = [1] + [int(a == truth) for a in cl.argmax]
+    kw = dict(arrowstyle="-|>", lw=1.4, color="0.15", shrinkA=6, shrinkB=6, mutation_scale=12)
+    for a, b in [(0, 1), (0, 2), (1, 3), (2, 3)]:
+        ax.annotate("", F[b], F[a], arrowprops=kw)
+    ax.scatter(F[:, 0], F[:, 1], s=70, c=[BLUE if o else RED for o in ok], edgecolor="k", zorder=5)
+    orig = Image.open(RUN / "origin.png").convert("RGB").resize((110, 110))
+    on = Image.open(RUN / "stage1_on.png").convert("RGB").resize((110, 110))
+    q0, q1 = s2["seed_question"], s2["question_txt"]
+    ex = [(orig, q0), (on, q0), (orig, q1), (on, q1)]
+    g = [st["anchor_g"], s2["g_img"], s2["g_txt"], s2["g_both"]]
+    spots = [(0.12, 0.20), (0.36, 0.83), (0.62, 0.17), (0.88, 0.83)]       # axes-fraction positions of the examples
+    for i in range(4):
+        box = VPacker(children=[TextArea(names[i], textprops=dict(fontsize=8, weight="bold")),
+                                OffsetImage(np.asarray(ex[i][0]), zoom=0.55),
+                                TextArea("\n".join(textwrap.wrap(ex[i][1], 24)) + f"\n{cats[int(np.argmax(four[i]))]}, $g={g[i]:.2f}$",
+                                         textprops=dict(fontsize=6.5, family="monospace"))], align="center", pad=1, sep=2)
+        ab = AnnotationBbox(box, F[i], xybox=spots[i], xycoords="data", boxcoords="axes fraction",
+                            bboxprops=dict(edgecolor=BLUE if ok[i] else RED, lw=1.5, boxstyle="round,pad=0.3"),
+                            arrowprops=dict(arrowstyle="<-", color="0.4", lw=0.9, shrinkA=0, shrinkB=6))
+        ax.add_artist(ab)
+    ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1])
+    ax.set_xlabel(f"PC 1 ({pca.explained_variance_ratio_[0]:.0%})"); ax.set_ylabel(f"PC 2 ({pca.explained_variance_ratio_[1]:.0%})")
+    ax.set_xticks([]); ax.set_yticks([])
+    ax.legend(loc="lower right", fontsize=7, frameon=True)
     fig.savefig(Path(paper) / "figures" / "decision_space.pdf", bbox_inches="tight")
     out = Path("runs/RQ1/analysis"); out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "decision_space.png", dpi=150, bbox_inches="tight")
-    print(dict(points=len(P), truth=truth, other=other, g=[s2[k] for k in ("g0", "g_img", "g_txt", "g_both")]))
+    print(dict(n=int(keep.sum()), truth=cats[truth], comp=cats[comp], flips=int((y == 0).sum()),
+               var=pca.explained_variance_ratio_.round(3).tolist(), F=F.round(2).tolist(), svm_acc=svm.score(Z, y)))
 
 
 if __name__ == "__main__":
