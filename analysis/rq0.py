@@ -156,23 +156,29 @@ def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
     return lo, q1, med, q3, hi
 
 
-def _panel(ax, d: pd.DataFrame, ylabel: str, title: str):
+def _panel(ax, d: pd.DataFrame, ylabel: str, title: str, sel: float | None = None):
     """Per tested weight a box-plot cross centred at the medians: thick bars = interquartile range of eff
     (horizontal) and of realism (vertical), thin lines = whiskers (1.5 IQR)."""
     handles = []
     for w, g in sorted(d.groupby("weight"), key=lambda t: t[1].step.iloc[0]):
         c = weight_colour(w)
+        on = sel is None or w == sel   # the weight of the selected pair is highlighted, the others are faded
+        a, z = (0.9, 5) if on else (0.3, 2)
         xl, x1, xm, x3, xh = _box(g.eff)
         yl, y1, ym, y3, yh = _box(g.real)
-        ax.plot([xl, xh], [ym, ym], color=c, lw=0.9, solid_capstyle="butt")
-        ax.plot([xm, xm], [yl, yh], color=c, lw=0.9, solid_capstyle="butt")
-        ax.plot([x1, x3], [ym, ym], color=c, lw=4.5, alpha=0.8, solid_capstyle="butt")
-        ax.plot([xm, xm], [y1, y3], color=c, lw=4.5, alpha=0.8, solid_capstyle="butt")
+        if sel is not None and on:      # black halo under the selected cross
+            for xs, ys, lw in (([xl, xh], [ym, ym], 2.6), ([xm, xm], [yl, yh], 2.6), ([x1, x3], [ym, ym], 7.5),
+                               ([xm, xm], [y1, y3], 7.5)):
+                ax.plot(xs, ys, color="black", lw=lw, solid_capstyle="butt", zorder=z - 1)
+        ax.plot([xl, xh], [ym, ym], color=c, lw=0.9, alpha=a, solid_capstyle="butt", zorder=z)
+        ax.plot([xm, xm], [yl, yh], color=c, lw=0.9, alpha=a, solid_capstyle="butt", zorder=z)
+        ax.plot([x1, x3], [ym, ym], color=c, lw=4.5, alpha=a, solid_capstyle="butt", zorder=z)
+        ax.plot([xm, xm], [y1, y3], color=c, lw=4.5, alpha=a, solid_capstyle="butt", zorder=z)
         for x, y in ((xl, ym), (xh, ym)):
-            ax.plot([x, x], [y - 0.006, y + 0.006], color=c, lw=0.9)
+            ax.plot([x, x], [y - 0.006, y + 0.006], color=c, lw=0.9, alpha=a, zorder=z)
         for x, y in ((xm, yl), (xm, yh)):
-            ax.plot([x - 0.008, x + 0.008], [y, y], color=c, lw=0.9)
-        handles.append(plt.Line2D([], [], color=c, lw=6, alpha=0.8, label=f"{w:g}"))
+            ax.plot([x - 0.008, x + 0.008], [y, y], color=c, lw=0.9, alpha=a, zorder=z)
+        handles.append(plt.Line2D([], [], color=c, lw=6, alpha=a, label=f"{w:g}" + (" (selected)" if sel is not None and on else "")))
     ax.axvline(0.5, ls="--", color="0.5", lw=0.7)
     ax.set_xlim(0, 1)
     ax.set_ylim(max(0.0, d.real.min() - .03), 1.0)
@@ -190,8 +196,9 @@ def _panel(ax, d: pd.DataFrame, ylabel: str, title: str):
 def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
     fig = plt.figure(figsize=(13, 4.8))
     gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.1], wspace=0.3)
-    _panel(fig.add_subplot(gs[0]), im, r"$\mathrm{real}_\mathrm{img}$", "image")
-    _panel(fig.add_subplot(gs[1]), tx, r"$\mathrm{real}_\mathrm{txt}$", "question")
+    best = T[T.balanced].sort_values("score").iloc[-1] if T.balanced.any() else None
+    _panel(fig.add_subplot(gs[0]), im, r"$\mathrm{real}_\mathrm{img}$", "image", None if best is None else best.w_img)
+    _panel(fig.add_subplot(gs[1]), tx, r"$\mathrm{real}_\mathrm{txt}$", "question", None if best is None else best.w_txt)
     ax = fig.add_subplot(gs[2])
     wi, wt = im.attrs["order"], tx.attrs["order"]
     S = T.pivot(index="w_txt", columns="w_img", values="score").loc[wt, wi].to_numpy()
