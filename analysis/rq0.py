@@ -191,14 +191,15 @@ def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
     wi, wt = im.attrs["order"], tx.attrs["order"]
     S = T.pivot(index="w_txt", columns="w_img", values="score").loc[wt, wi].to_numpy()
     B = T.pivot(index="w_txt", columns="w_img", values="balanced").loc[wt, wi].to_numpy().astype(bool)
-    h = ax.imshow(S, cmap="coolwarm", origin="lower", aspect="auto")
+    h = ax.imshow(np.where(B, S, np.nan), cmap="coolwarm", origin="lower", aspect="auto")  # unbalanced: no colour
     best = T[T.balanced].sort_values("score").iloc[-1] if T.balanced.any() else None
     for a in range(len(wi)):
         for b in range(len(wt)):
-            ax.text(a, b, f"{S[b, a]:.2f}", ha="center", va="center", fontsize=6.5,
-                    fontweight="bold" if B[b, a] else "normal")
-            if not B[b, a]:
-                ax.add_patch(plt.Rectangle((a - .5, b - .5), 1, 1, fill=False, hatch="////", lw=0, color="0.35"))
+            if B[b, a]:
+                ax.text(a, b, f"{S[b, a]:.2f}", ha="center", va="center", fontsize=6.5)
+            else:
+                ax.add_patch(plt.Rectangle((a - .5, b - .5), 1, 1, facecolor="white", hatch="////", lw=0,
+                                           edgecolor="0.6"))
     if best is not None:
         a, b = wi.index(best.w_img), wt.index(best.w_txt)
         ax.add_patch(plt.Rectangle((a - .5, b - .5), 1, 1, fill=False, lw=2, color="black"))
