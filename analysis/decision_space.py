@@ -11,6 +11,7 @@ import json, sys, textwrap
 from pathlib import Path
 import numpy as np, pandas as pd
 import matplotlib
+from texstyle import tex_escape
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.offsetbox import OffsetImage, AnnotationBbox, VPacker, TextArea
@@ -65,14 +66,15 @@ def main(paper):
     q0, q1 = s2["seed_question"], s2["question_txt"]
     ex = [(orig, q0), (on, q0), (orig, q1), (on, q1)]
     g = [st["anchor_g"], s2["g_img"], s2["g_txt"], s2["g_both"]]
-    spots = [(0.14, 0.27), (0.40, 0.86), (0.60, 0.40), (0.86, 0.30)]       # axes-fraction positions of the examples
+    spots = [(0.14, 0.27), (0.40, 0.86), (0.56, 0.24), (0.86, 0.30)]       # axes-fraction positions of the examples
     for i in range(4):
-        parts = [TextArea(names[i], textprops=dict(fontsize=8, weight="bold"))]
+        parts = [TextArea(r"\textbf{" + names[i] + "}", textprops=dict(fontsize=9))]
         if names[i] != "text":
             parts.append(OffsetImage(np.asarray(ex[i][0]), zoom=0.45))
         if names[i] != "image":
-            parts.append(TextArea("\n".join(textwrap.wrap(ex[i][1], 24)), textprops=dict(fontsize=6.5, family="monospace", backgroundcolor="white")))
-        box = VPacker(children=parts, align="center", pad=1, sep=2)
+            lines = r"\\".join(r"\texttt{" + tex_escape(l) + "}" for l in textwrap.wrap(ex[i][1], 24))
+            parts.append(TextArea(r"\shortstack[l]{" + lines + "}", textprops=dict(fontsize=7, backgroundcolor="white")))
+        box = VPacker(children=parts, align="center", pad=2, sep=5)
         ab = AnnotationBbox(box, F[i], xybox=spots[i], xycoords="data", boxcoords="axes fraction",
                             frameon=False,
                             arrowprops=dict(arrowstyle="<-", color="0.4", lw=0.9, shrinkA=0, shrinkB=6))

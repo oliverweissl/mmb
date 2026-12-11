@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
+import texstyle  # noqa: F401  (LaTeX text in all figures)
 import numpy as np
 import pandas as pd
 
