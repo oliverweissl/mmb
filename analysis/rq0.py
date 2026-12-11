@@ -139,42 +139,35 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
     return T
 
 
-def _kde(x, y, bw: float = 1.0):
-    """Gaussian KDE (Scott bandwidth of the original runs) with reflection at eff = 0, eff = 1 and real = 1, so no
-    density leaks past the bounds of either measure."""
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    H = np.cov(np.vstack([x, y])) * (bw * len(x) ** (-1 / 6)) ** 2 + np.eye(2) * 1e-6
-    Hi = np.linalg.inv(H)
-    xs = np.concatenate([x, -x, 2 - x, x, -x, 2 - x])
-    ys = np.concatenate([y, y, y, 2 - y, 2 - y, 2 - y])
-    C = np.vstack([xs, ys])
-
-    def f(P):
-        D = P[:, :, None] - C[:, None, :]
-        q = np.einsum("inm,ij,jnm->nm", D, Hi, D)
-        return np.exp(-0.5 * q).sum(1) / len(x)
-    return f
+def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
+    """Tukey box statistics: lower whisker, Q1, median, Q3, upper whisker (most extreme run within 1.5 IQR)."""
+    q1, med, q3 = v.quantile([.25, .5, .75])
+    iqr = q3 - q1
+    lo, hi = v[v >= q1 - 1.5 * iqr].min(), v[v <= q3 + 1.5 * iqr].max()
+    return lo, q1, med, q3, hi
 
 
 def _panel(ax, d: pd.DataFrame, ylabel: str, title: str):
-    """Per tested weight the region holding the densest half of its runs."""
+    """Per tested weight a box-plot cross centred at the medians: thick bars = interquartile range of eff
+    (horizontal) and of realism (vertical), thin lines = whiskers (1.5 IQR)."""
     cmap = plt.get_cmap("tab10")
-    y0 = max(0.0, d.real.min() - .05)
-    X, Y = np.meshgrid(np.linspace(0, 1, 160), np.linspace(y0, 1, 160))
-    G = np.vstack([X.ravel(), Y.ravel()])
     handles = []
     for w, g in sorted(d.groupby("weight"), key=lambda t: t[1].step.iloc[0]):
         c = cmap(int(g.step.iloc[0]))
-        f = _kde(g.eff.to_numpy(), g.real.to_numpy())
-        Z = f(G).reshape(X.shape)
-        at = f(np.vstack([g.eff, g.real]))
-        l50 = np.quantile(at, 0.5)
-        ax.contourf(X, Y, Z, levels=[l50, np.inf], colors=[c], alpha=0.22)
-        ax.contour(X, Y, Z, levels=[l50], colors=[c], linewidths=1.3)
-        handles.append(plt.Line2D([], [], color=c, lw=6, alpha=0.6, label=f"{w:g}"))
+        xl, x1, xm, x3, xh = _box(g.eff)
+        yl, y1, ym, y3, yh = _box(g.real)
+        ax.plot([xl, xh], [ym, ym], color=c, lw=0.9, solid_capstyle="butt")
+        ax.plot([xm, xm], [yl, yh], color=c, lw=0.9, solid_capstyle="butt")
+        ax.plot([x1, x3], [ym, ym], color=c, lw=4.5, alpha=0.8, solid_capstyle="butt")
+        ax.plot([xm, xm], [y1, y3], color=c, lw=4.5, alpha=0.8, solid_capstyle="butt")
+        for x, y in ((xl, ym), (xh, ym)):
+            ax.plot([x, x], [y - 0.006, y + 0.006], color=c, lw=0.9)
+        for x, y in ((xm, yl), (xm, yh)):
+            ax.plot([x - 0.008, x + 0.008], [y, y], color=c, lw=0.9)
+        handles.append(plt.Line2D([], [], color=c, lw=6, alpha=0.8, label=f"{w:g}"))
     ax.axvline(0.5, ls="--", color="0.5", lw=0.7)
     ax.set_xlim(0, 1)
-    ax.set_ylim(y0, 1.0)
+    ax.set_ylim(max(0.0, d.real.min() - .03), 1.0)
     ax.set_xlabel(r"$\mathrm{eff}$")
     ax.set_ylabel(ylabel)
     ax.spines[["top", "right"]].set_visible(False)
