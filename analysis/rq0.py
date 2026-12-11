@@ -139,6 +139,10 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
     return T
 
 
+# one colour per binary-search step (10 steps at most), sampled from a sequential map: early steps dark, late steps light
+STEP_COLOURS = [plt.get_cmap("viridis")(x) for x in np.linspace(0.0, 0.88, 10)]
+
+
 def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
     """Tukey box statistics: lower whisker, Q1, median, Q3, upper whisker (most extreme run within 1.5 IQR)."""
     q1, med, q3 = v.quantile([.25, .5, .75])
@@ -150,10 +154,9 @@ def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
 def _panel(ax, d: pd.DataFrame, ylabel: str, title: str):
     """Per tested weight a box-plot cross centred at the medians: thick bars = interquartile range of eff
     (horizontal) and of realism (vertical), thin lines = whiskers (1.5 IQR)."""
-    cmap = plt.get_cmap("tab10")
     handles = []
     for w, g in sorted(d.groupby("weight"), key=lambda t: t[1].step.iloc[0]):
-        c = cmap(int(g.step.iloc[0]))
+        c = STEP_COLOURS[int(g.step.iloc[0])]
         xl, x1, xm, x3, xh = _box(g.eff)
         yl, y1, ym, y3, yh = _box(g.real)
         ax.plot([xl, xh], [ym, ym], color=c, lw=0.9, solid_capstyle="butt")
@@ -172,6 +175,9 @@ def _panel(ax, d: pd.DataFrame, ylabel: str, title: str):
     ax.set_ylabel(ylabel)
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_box_aspect(1)
+    n, nc = len(handles), 5  # matplotlib fills legend columns first: reorder so the entries read left to right
+    rows = -(-n // nc)
+    handles = [handles[r * nc + c] for c in range(nc) for r in range(rows) if r * nc + c < n]
     ax.legend(handles=handles, title=f"{title}: $w$ in search order", title_fontsize=8, fontsize=7, ncol=5,
               loc="lower center", bbox_to_anchor=(0.5, 1.01), frameon=False, handlelength=1.2, columnspacing=0.8)
 
