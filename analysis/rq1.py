@@ -174,7 +174,7 @@ def boundary_tex(B: pd.DataFrame) -> str:
          r"Lev. & fail & hold\\", r"\midrule"]
     for t in TASKS:
         for i, r in enumerate(B[B.task == t].itertuples()):
-            asr = "--" if pd.isna(r.asr) else f"{100 * r.asr:.0f} [{100 * r.asr_lo:.0f}, {100 * r.asr_hi:.0f}] ({r.found}/{r.runs})"
+            asr = "--" if pd.isna(r.asr) else f"{100 * r.asr:.0f} [{100 * r.asr_lo:.0f}, {100 * r.asr_hi:.0f}]"
             L.append(f"{_head(t, i)} & {SUT_NAME[r.sut]} & {asr} & {_f(r.msssim_orig)} & {_f(r.rmse_orig, 3)} & "
                      f"{_f(r.msssim_recon)} & {_f(r.rmse_recon, 3)} & {_f(r.chrf_seed)} & {_f(r.lev_seed, 0)} & "
                      f"{_f(r.msssim_pair, 4)} & {_f(r.rmse_pair, 4)} & {_f(r.chrf_pair)} & {_f(r.lev_pair, 0)} & "
