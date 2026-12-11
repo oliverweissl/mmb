@@ -171,12 +171,13 @@ def _panel(ax, d: pd.DataFrame, ylabel: str, title: str):
     ax.set_xlabel(r"$\mathrm{eff}$")
     ax.set_ylabel(ylabel)
     ax.spines[["top", "right"]].set_visible(False)
+    ax.set_box_aspect(1)
     ax.legend(handles=handles, title=f"{title}: $w$ in search order", title_fontsize=8, fontsize=7, ncol=5,
               loc="lower center", bbox_to_anchor=(0.5, 1.01), frameon=False, handlelength=1.2, columnspacing=0.8)
 
 
 def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
-    fig = plt.figure(figsize=(13, 4.4))
+    fig = plt.figure(figsize=(13, 4.8))
     gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.1], wspace=0.3)
     _panel(fig.add_subplot(gs[0]), im, r"$\mathrm{real}_\mathrm{img}$", "image")
     _panel(fig.add_subplot(gs[1]), tx, r"$\mathrm{real}_\mathrm{txt}$", "question")
@@ -201,6 +202,7 @@ def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
     ax.set_xlabel(r"$w_\mathrm{img}$ (search order)")
     ax.set_ylabel(r"$w_\mathrm{txt}$ (search order)")
     ax.set_title("balance score", fontsize=9)
+    ax.set_box_aspect(1)
     fig.colorbar(h, ax=ax, fraction=0.046, pad=0.03)
     return fig, best
 
