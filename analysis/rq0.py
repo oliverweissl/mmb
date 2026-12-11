@@ -7,8 +7,7 @@ all (w_img, w_txt) pairs.
   rank realism: each channel's realism as its percentile rank among all runs of that channel (comparable across channels)
   balanced   = Bayesian Wilcoxon signed-rank BF01 > 3 on eff (paired over task x model x input); BF01 on rank realism
                is computed too but not used
-  score      = balance score from the four per-pair means eff_img, eff_txt, rank real_img, rank real_txt:
-               1 - (|eff_img - eff_txt| + |real_img - real_txt|) / 2   (0..1, 1 = both channels equal on both)
+  score      = balance score: mean of the four per-pair means eff_img, eff_txt, rank real_img, rank real_txt (0..1)
 
   PYTHONPATH=. python analysis/rq0.py [paper dir]   # writes <paper>/figures/rq0.pdf; BF01 cache runs/RQ0_ANALYSIS/bf01.csv
 """
@@ -136,7 +135,7 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
     bf = C.pivot_table(index=["w_img", "w_txt"], columns="measure", values="bf01").add_prefix("bf01_").reset_index()
     T = T.merge(bf, on=["w_img", "w_txt"])
     T["balanced"] = T.bf01_eff > BF_MIN  # balance on effectiveness only (authors, 2026-12-11); BF01 on realism kept in pairs.csv
-    T["score"] = 1 - ((T.eff_img - T.eff_txt).abs() + (T.real_img - T.real_txt).abs()) / 2
+    T["score"] = T[["eff_img", "eff_txt", "real_img", "real_txt"]].mean(axis=1)
     return T
 
 
