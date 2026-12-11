@@ -59,12 +59,14 @@ def main(paper):
     q0, q1 = s2["seed_question"], s2["question_txt"]
     ex = [(orig, q0), (on, q0), (orig, q1), (on, q1)]
     g = [st["anchor_g"], s2["g_img"], s2["g_txt"], s2["g_both"]]
-    spots = [(0.12, 0.20), (0.36, 0.83), (0.62, 0.17), (0.90, 0.17)]       # axes-fraction positions of the examples
+    spots = [(0.14, 0.27), (0.40, 0.86), (0.60, 0.40), (0.86, 0.30)]       # axes-fraction positions of the examples
     for i in range(4):
-        box = VPacker(children=[TextArea(names[i], textprops=dict(fontsize=8, weight="bold")),
-                                OffsetImage(np.asarray(ex[i][0]), zoom=0.55),
-                                TextArea("\n".join(textwrap.wrap(ex[i][1], 24)) + f"\nanswer: {cats[int(np.argmax(four[i]))]}",
-                                         textprops=dict(fontsize=6.5, family="monospace"))], align="center", pad=1, sep=2)
+        parts = [TextArea(names[i], textprops=dict(fontsize=8, weight="bold"))]
+        if names[i] != "text":
+            parts.append(OffsetImage(np.asarray(ex[i][0]), zoom=0.45))
+        if names[i] != "image":
+            parts.append(TextArea("\n".join(textwrap.wrap(ex[i][1], 24)), textprops=dict(fontsize=6.5, family="monospace", backgroundcolor="white")))
+        box = VPacker(children=parts, align="center", pad=1, sep=2)
         ab = AnnotationBbox(box, F[i], xybox=spots[i], xycoords="data", boxcoords="axes fraction",
                             frameon=False,
                             arrowprops=dict(arrowstyle="<-", color="0.4", lw=0.9, shrinkA=0, shrinkB=6))
