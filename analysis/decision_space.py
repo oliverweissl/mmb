@@ -1,12 +1,12 @@
-"""Decision-space figure (DRAFT): a 2-D projection of the SUT's decision space
-for one run.  Every scored input of the run is one point: its vector of
+"""Decision-space figure (DRAFT): a 2-D PCA projection of the SUT's decision
+space for one run.  Every scored input of the run is one point: its vector of
 candidate log-probabilities (log-softmax over the K candidates), coloured by the
-predicted answer (limited to the true answer and its competitor).  Axis 1 is
-the decision direction (competitor minus true answer, scaled by 1/sqrt 2), so
-the decision boundary between the two answers is exactly the line x = 0;
-axis 2 is the first principal component of what remains.  The four inputs of
-the stage-2 square (seed, image part alone, question part alone, both) are
-marked, joined by the arrows of the square, and point to their examples."""
+predicted answer (limited to the true answer and its competitor).  The decision
+boundary is approximated by the shallowest decision tree on the projection that
+puts no scored input on the wrong side; its axis-parallel region of the
+competitor is shaded.  The four inputs of the stage-2 square (seed, image part
+alone, question part alone, both) are marked, joined by the arrows of the
+square, and point to their examples."""
 import json, sys, textwrap
 from pathlib import Path
 import numpy as np, pandas as pd
@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 from matplotlib.offsetbox import OffsetImage, AnnotationBbox, VPacker, TextArea
 from PIL import Image
 from sklearn.decomposition import PCA
-from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
 
 RUN = Path("runs/RQ1/runs/imagenet/internvl/RQ1_imagenet_internvl_seed_106_1796681879")
 BLUE, RED = "#1a5fb4", "#b3261e"
@@ -37,17 +37,21 @@ def main(paper):
     comp = int(pd.Series(np.r_[tr.argmax, ct.argmax])[lambda a: a != truth].mode()[0])
     am = L.argmax(1); keep = np.isin(am, [truth, comp])
     four = lsm(np.stack([st["anchor_logprobs"], *cl.logprobs]))
-    w = np.zeros(L.shape[1]); w[comp], w[truth] = 1 / np.sqrt(2), -1 / np.sqrt(2)
-    R = L[keep] - np.outer(L[keep] @ w, w); pca = PCA(1).fit(R)
-    proj = lambda M: np.c_[M @ w, pca.transform(M - np.outer(M @ w, w))[:, 0]]
-    Z = proj(L[keep]); F = proj(four); y = (am[keep] == truth).astype(int)
-    assert ((Z[:, 0] >= 0) == (y == 0)).all(), "the line x = 0 must separate the answers (ties lie on it)"
+    pca = PCA(2).fit(L[keep]); Z = pca.transform(L[keep]); F = pca.transform(four); y = (am[keep] == truth).astype(int)
+    for depth in range(1, 30):                                            # shallowest tree without a misplaced input
+        tree = DecisionTreeClassifier(max_depth=depth, random_state=0).fit(Z, y)
+        if (tree.predict(Z) == y).all():
+            break
+    else:
+        raise RuntimeError("no tree separates the answers")
 
     fig, ax = plt.subplots(figsize=(7.0, 5.6))
     pad = 0.15 * (np.r_[Z, F].max(0) - np.r_[Z, F].min(0))
     lo, hi = np.r_[Z, F].min(0) - pad, np.r_[Z, F].max(0) + pad
-    ax.axvspan(0, hi[0], color="0.88", lw=0)
-    ax.axvline(0, color="0.3", lw=1.2, ls="--")
+    U, V = np.meshgrid(np.linspace(lo[0], hi[0], 800), np.linspace(lo[1], hi[1], 800))
+    D = tree.predict(np.c_[U.ravel(), V.ravel()]).reshape(U.shape).astype(float)
+    ax.contourf(U, V, D, levels=[-0.5, 0.5], colors=["0.88"])
+    ax.contour(U, V, D, levels=[0.5], colors="0.3", linewidths=1.2, linestyles="--")
     ax.scatter(Z[y == 1, 0], Z[y == 1, 1], s=6, c=BLUE, alpha=0.35, lw=0, label=f"answer {cats[truth]}")
     ax.scatter(Z[y == 0, 0], Z[y == 0, 1], s=10, c=RED, alpha=0.8, lw=0, label=f"answer {cats[comp]}")
     names = ["seed", "image", "text", "both"]
@@ -61,7 +65,7 @@ def main(paper):
     q0, q1 = s2["seed_question"], s2["question_txt"]
     ex = [(orig, q0), (on, q0), (orig, q1), (on, q1)]
     g = [st["anchor_g"], s2["g_img"], s2["g_txt"], s2["g_both"]]
-    spots = [(0.12, 0.62), (0.50, 0.14), (0.33, 0.84), (0.70, 0.40)]       # axes-fraction positions of the examples
+    spots = [(0.14, 0.27), (0.40, 0.86), (0.60, 0.40), (0.86, 0.30)]       # axes-fraction positions of the examples
     for i in range(4):
         parts = [TextArea(names[i], textprops=dict(fontsize=8, weight="bold"))]
         if names[i] != "text":
@@ -76,13 +80,14 @@ def main(paper):
     ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1])
     ax.set_xticks([]); ax.set_yticks([])
     ax.text(0.08, 0.86, cats[truth], transform=ax.transAxes, fontsize=11, color=BLUE, ha="center")
-    ax.text(0.5 * hi[0], hi[1] - 0.08 * (hi[1] - lo[1]), cats[comp], fontsize=11, color=RED, ha="center")
+    rc = Z[y == 0].mean(0)
+    ax.annotate(cats[comp], rc, xytext=(22, 10), textcoords="offset points", fontsize=11, color=RED, va="center")
     for s in ax.spines.values(): s.set_visible(False)
     fig.savefig(Path(paper) / "figures" / "decision_space.pdf", bbox_inches="tight")
     out = Path("runs/RQ1/analysis"); out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "decision_space.png", dpi=150, bbox_inches="tight")
     print(dict(n=int(keep.sum()), truth=cats[truth], comp=cats[comp], flips=int((y == 0).sum()),
-               F=F.round(2).tolist(), xlim=[float(lo[0]), float(hi[0])]))
+               F=F.round(2).tolist(), depth=depth, leaves=int(tree.get_n_leaves())))
 
 
 if __name__ == "__main__":
