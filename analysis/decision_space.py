@@ -16,7 +16,7 @@ import matplotlib
 from texstyle import tex_escape
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.offsetbox import OffsetImage, AnnotationBbox, VPacker, TextArea
+from matplotlib.offsetbox import OffsetImage, AnnotationBbox, VPacker, HPacker, TextArea
 from PIL import Image
 from sklearn.decomposition import PCA
 from sklearn.tree import DecisionTreeClassifier
@@ -60,9 +60,10 @@ def main(paper, run=RUN):
     pca = PCA(2).fit(L[keep]); Z = pca.transform(L[keep]); F = pca.transform(four); y = (am[keep] == truth).astype(int)
     trees = rotated_trees(Z, y)
 
-    fig, ax = plt.subplots(figsize=(7.0, 5.6))
-    pad = 0.15 * (np.r_[Z, F].max(0) - np.r_[Z, F].min(0))
-    lo, hi = np.r_[Z, F].min(0) - pad, np.r_[Z, F].max(0) + pad
+    fig, ax = plt.subplots(figsize=(7.0, 2.7))                               # banner
+    core = np.r_[np.percentile(Z, [1, 99], axis=0), F]                      # the bulk of the scored inputs and the square
+    span = core.max(0) - core.min(0)
+    lo, hi = core.min(0) - np.array([0.35, 0.12]) * span, core.max(0) + np.array([0.65, 0.12]) * span
     assert ((vote(trees, Z) >= 0.5) == (y == 1)).all(), "no scored input may lie on the wrong side"
     U, V = np.meshgrid(np.linspace(lo[0], hi[0], 500), np.linspace(lo[1], hi[1], 500))
     D = vote(trees, np.c_[U.ravel(), V.ravel()]).reshape(U.shape)
@@ -81,7 +82,7 @@ def main(paper, run=RUN):
     q0, q1 = s2["seed_question"], s2["question_txt"]
     ex = [(orig, q0), (on, q0), (orig, q1), (on, q1)]
     g = [st["anchor_g"], s2["g_img"], s2["g_txt"], s2["g_both"]]
-    spots = [(0.14, 0.27), (0.40, 0.86), (0.56, 0.24), (0.86, 0.30)]       # axes-fraction positions of the examples
+    offs = [(-100, 12), (-120, 22), (75, -30), (95, -8)]                      # offsets (points) of the examples from their inputs
     for i in range(4):
         parts = [TextArea(r"\textbf{" + names[i] + "}", textprops=dict(fontsize=9))]
         if names[i] != "text":
@@ -89,8 +90,9 @@ def main(paper, run=RUN):
         if names[i] != "image":
             lines = r"\\".join(r"\texttt{" + tex_escape(l) + "}" for l in textwrap.wrap(ex[i][1], 24))
             parts.append(TextArea(r"\shortstack[l]{" + lines + "}", textprops=dict(fontsize=7, backgroundcolor="white")))
-        box = VPacker(children=parts, align="center", pad=2, sep=5)
-        ab = AnnotationBbox(box, F[i], xybox=spots[i], xycoords="data", boxcoords="axes fraction",
+        body = HPacker(children=parts[1:], align="center", pad=0, sep=4)
+        box = VPacker(children=[parts[0], body], align="center", pad=2, sep=3)
+        ab = AnnotationBbox(box, F[i], xybox=offs[i], xycoords="data", boxcoords="offset points",
                             frameon=False,
                             arrowprops=dict(arrowstyle="<-", color="0.4", lw=0.9, shrinkA=0, shrinkB=6))
         ax.add_artist(ab)
