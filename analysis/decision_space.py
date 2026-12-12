@@ -1,4 +1,4 @@
-"""Decision-space figure (DRAFT): a 2-D PCA projection of the SUT's decision
+"""Decision-space figure: a 2-D PCA projection of the SUT's decision
 space for one run.  Every scored input of the run is one point: its vector of
 candidate log-probabilities (log-softmax over the K candidates), coloured by the
 predicted answer (limited to the true answer and its competitor).  The decision
@@ -21,7 +21,7 @@ from PIL import Image
 from sklearn.decomposition import PCA
 from sklearn.tree import DecisionTreeClassifier
 
-RUN = Path("runs/RQ1/runs/imagenet/internvl/RQ1_imagenet_internvl_seed_106_1796681879")
+RUN = Path("runs/RQ1/runs/imagenet/internvl/RQ1_imagenet_internvl_seed_90_1796675913")   # cat -> dog, image-driven
 BLUE, RED = "#1a5fb4", "#b3261e"
 
 
@@ -46,7 +46,8 @@ def lsm(L):
     return L - np.logaddexp.reduce(L, axis=1, keepdims=True)
 
 
-def main(paper):
+def main(paper, run=RUN):
+    RUN = Path(run)
     st = json.loads((RUN / "stats.json").read_text())
     s2 = json.loads((RUN / "stage2_isolation.json").read_text())
     cats = st["categories"]; truth = cats.index(st["anchor_argmax"])
@@ -107,4 +108,4 @@ def main(paper):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "../6af72b4ebb77bd75e414baf7")
+    main(*(sys.argv[1:] or ["../6af72b4ebb77bd75e414baf7"]))
