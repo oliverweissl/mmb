@@ -165,7 +165,9 @@ def efficiency_table(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for t, s, g in _rows(df):
         f = g[g.found.astype(bool)]
+        s2calls = [_json(Path(r) / "stage2_isolation.json").get("calls") for r in f.run]
         rows.append(dict(task=t, sut=s, runs=len(g), runtime_s=g.runtime_s.median(), evals=g.evals.median(),
+                         stage2_calls=np.nanmedian([c for c in s2calls if c is not None] or [np.nan]),
                          first_failure_eval=f.first_failure_eval.median(), aggr_img=f.aggr_img.mean(),
                          aggr_txt=f.aggr_txt.mean()))
     return pd.DataFrame(rows)
@@ -205,15 +207,15 @@ def boundary_tex(B: pd.DataFrame) -> str:
     return "\n".join(L + [r"\bottomrule", r"\end{tabular}"]) + "\n"
 
 def efficiency_tex(E: pd.DataFrame) -> str:
-    L = [r"\begin{tabular}{@{}llrrrrr@{}}", r"\toprule",
-         r" & & Runtime & SUT eval. & Eval.\ to first & \multicolumn{2}{c}{Aggressiveness}\\",
-         r"\cmidrule(l){6-7}",
-         r"Task & Model & per run (s)$\downarrow$ & per run$\downarrow$ & failure$\downarrow$ & image$\downarrow$ & "
-         r"question$\downarrow$\\", r"\midrule"]
+    L = [r"\begin{tabular}{@{}llrrrrrr@{}}", r"\toprule",
+         r" & & Runtime & SUT eval. & Eval.\ to first & Stage-2 eval. & \multicolumn{2}{c}{Aggressiveness}\\",
+         r"\cmidrule(l){7-8}",
+         r"Task & Model & per run (s)$\downarrow$ & per run$\downarrow$ & failure$\downarrow$ & per failure$\downarrow$ & "
+         r"image$\downarrow$ & question$\downarrow$\\", r"\midrule"]
     for t in TASKS:
         for i, r in enumerate(E[E.task == t].itertuples()):
             L.append(f"{_head(t, i)} & {SUT_NAME[r.sut]} & {_f(r.runtime_s, 0)} & {_f(r.evals, 0)} & "
-                     f"{_f(r.first_failure_eval, 0)} & {_f(r.aggr_img)} & {_f(r.aggr_txt)}\\\\")
+                     f"{_f(r.first_failure_eval, 0)} & {_f(r.stage2_calls, 0)} & {_f(r.aggr_img)} & {_f(r.aggr_txt)}\\\\")
         if t != TASKS[-1]:
             L.append(r"\midrule")
     return "\n".join(L + [r"\bottomrule", r"\end{tabular}"]) + "\n"
