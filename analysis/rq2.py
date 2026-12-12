@@ -279,59 +279,53 @@ def _badge(ax, x, y, a, wrong, transform, size=8):
 
 
 def witness_pairs_figure():
-    """Minimal witnesses next to their passing counterparts (the failures of the gallery): image pairs with their pixel
-    difference, question pairs with the differing characters underlined."""
+    """One ImageNet and one POPE sample: the minimal witness of the responsible part next to its passing counterpart,
+    each shown as the image with its question; the third cell shows what changes (pixels in red, characters underlined)."""
     from PIL import Image
+    from scipy.ndimage import binary_dilation
     from matplotlib.gridspec import GridSpec
-    fig = plt.figure(figsize=(7.0, 2.45))
-    gs = GridSpec(2, 7, figure=fig, height_ratios=[1.0, 0.36], width_ratios=[1, 1, 1, 0.25, 1, 1, 1], hspace=0.38,
-                  wspace=0.06, left=0.01, right=0.99, top=0.9, bottom=0.02)
-    img_rows = [(GALLERY[0][0], "zero", 0, "image-driven (ImageNet)"),
-                (GALLERY[2][0], "fixed", 2, "joint (POPE), question part held")]
-    lefts = []
-    for k, (run, other, row, label) in enumerate(img_rows):
+    samples = [(GALLERY[0][0], "image", "ImageNet, image-driven"), (GALLERY[1][0], "text", "POPE, text-driven")]
+    fig = plt.figure(figsize=(7.0, 2.25))
+    gs = GridSpec(1, 7, figure=fig, width_ratios=[1, 1, 1, 0.2, 1, 1, 1], wspace=0.08, left=0.01, right=0.99, top=0.82,
+                  bottom=0.2)
+    for k, (run, part, label) in enumerate(samples):
         run = Path(run)
-        s = json.loads((run / "stats.json").read_text())
+        s = json.loads((run / "stats.json").read_text()); s2 = json.loads((run / "stage2_isolation.json").read_text())
+        b = next(x for x in s2["bisections"] if x["part"] == part)
         ct = pd.read_parquet(run / "canonical_trace.parquet")
-        wrong_ans = s["categories"][int(ct[ct.stage == "stage2_classify"].iloc[row]["argmax"])]
-        off = np.asarray(Image.open(run / f"stage2_image_{other}_off.png").convert("RGB"))
-        on = np.asarray(Image.open(run / f"stage2_image_{other}_on.png").convert("RGB"))
-        d = np.abs(on.astype(float) - off.astype(float)).max(2)
-        cells = [(off, "passes", s["truth"], False), (on, "fails", wrong_ans, True), (None, "difference", None, None)]
-        for j, (im, title, a, wrong) in enumerate(cells):
+        wrong_ans = s["categories"][int(ct[ct.stage == "stage2_classify"].iloc[0 if part == "image" else 1]["argmax"])]
+        if part == "image":       # image witness, question clean
+            off = np.asarray(Image.open(run / "stage2_image_zero_off.png").convert("RGB"))
+            on = np.asarray(Image.open(run / "stage2_image_zero_on.png").convert("RGB"))
+            q_off = q_on = s2["seed_question"]
+        else:                     # question witness, image clean (codec reconstruction of the seed)
+            off = on = np.asarray(Image.open(run / "anchor_recon.png").convert("RGB"))
+            q_off, q_on = b["off"]["text"], b["on"]["text"]
+        d = np.abs(on.astype(float) - off.astype(float)).max(2) > 8
+        cells = [("passes", off, q_off, s["truth"], False), ("fails", on, q_on, wrong_ans, True), ("difference", None, None, None, None)]
+        for j, (title, im, qq, a, wrong) in enumerate(cells):
             ax = fig.add_subplot(gs[0, 4 * k + j]); ax.set_xticks([]); ax.set_yticks([])
             if im is None:
-                from scipy.ndimage import binary_dilation
-                ax.imshow(on.mean(2), cmap="Greys_r", vmin=-400, vmax=300)                     # faded grey copy of the image
-                ch = binary_dilation(d > 8, iterations=2)                                     # changed pixels, widened to be visible
-                ax.imshow(np.dstack([np.full(d.shape, 0.70), np.full(d.shape, 0.15), np.full(d.shape, 0.12), ch * 1.0]))
-                ax.set_xlabel(f"{100 * (d > 8).mean():.1f}" + r"\% of the pixels change", fontsize=7, labelpad=2)
+                ax.imshow(on.mean(2), cmap="Greys_r", vmin=-400, vmax=300)
+                ax.imshow(np.dstack([np.full(d.shape, 0.70), np.full(d.shape, 0.15), np.full(d.shape, 0.12),
+                                     binary_dilation(d, iterations=2) * 1.0]))
                 for sp in ax.spines.values(): sp.set_color("0.6"); sp.set_linewidth(0.6)
+                img_txt = r"image: \textbf{" + f"{100 * d.mean():.1f}" + r"\%} of the pixels" if d.any() else "image: unchanged"
+                n = levenshtein(q_on, q_off)
+                q_txt = "question: unchanged" if n == 0 else r"question: \textbf{" + str(n) + "} character" + ("s" if n > 1 else "")
+                ax.set_xlabel(r"\parbox{1.0in}{\centering " + img_txt + r"\\[1pt]" + q_txt + "}", fontsize=7, labelpad=3)
             else:
                 ax.imshow(im)
                 for sp in ax.spines.values():
                     sp.set_color("#b3261e" if wrong else "0.6"); sp.set_linewidth(2.0 if wrong else 0.6)
                 _badge(ax, 0.05, 0.9, a, wrong, ax.transAxes)
+                ax.set_xlabel(r"\parbox{1.0in}{\centering " + (marked(qq, q_off) if wrong else marked(qq, qq)) + "}",
+                              fontsize=7, labelpad=3)
             ax.set_title(title, fontsize=8, pad=2)
             if j == 0:
                 x_left, y_top = ax.get_position().x0, ax.get_position().y1
-        lefts.append(x_left)
-        fig.text(x_left, y_top + 0.075, r"\textbf{Image witness}: " + label, ha="left", va="bottom", fontsize=8.5)
-    axq = fig.add_subplot(gs[1, :]); axq.axis("off")
-    for k, (run, label) in enumerate([(GALLERY[1][0], "text-driven (POPE)"), (GALLERY[2][0], "joint (POPE), image part held")]):
-        s = json.loads((Path(run) / "stats.json").read_text())
-        s2 = json.loads((Path(run) / "stage2_isolation.json").read_text())
-        b = next(x for x in s2["bisections"] if x["part"] == "text")
-        other = next(c for c in s["categories"] if c != s["truth"])
-        x0 = (lefts[k] - axq.get_position().x0) / axq.get_position().width
-        axq.text(x0, 1.0, r"\textbf{Question witness}: " + label, fontsize=8.5, va="top", transform=axq.transAxes)
-        for i, (q, a, wrong) in enumerate(((b["off"]["text"], s["truth"], False), (b["on"]["text"], other, True))):
-            y = 0.52 - 0.4 * i
-            _badge(axq, x0, y, a, wrong, axq.transAxes)
-            axq.text(x0 + 0.05, y, ("passes: " if not wrong else "fails: ") + marked(q, b["off"]["text"]),
-                     fontsize=8, va="center", transform=axq.transAxes)
+        fig.text(x_left, y_top + 0.09, r"\textbf{" + label + "}", ha="left", va="bottom", fontsize=8.5)
     return fig
-
 
 def main(paper: Path) -> None:
     df = collect()
