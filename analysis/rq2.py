@@ -137,7 +137,7 @@ def _cells(df, t, s):
 
 def witness_tex(df: pd.DataFrame) -> str:
     """Per model x task: where the wrong answer goes, and how close the minimal witnesses stay to the seed."""
-    L = [r"\begin{tabular}{@{}ll" + "c" * 9 + r"@{}}", r"\toprule",
+    L = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll" + "c" * 9 + r"@{}}", r"\toprule",
          r" & & \multicolumn{3}{c}{Wrong answer = grey-image answer (\%)} & \multicolumn{2}{c}{Image witness MS-SSIM$\uparrow$} & "
          r"\multicolumn{2}{c}{Question witness chrF++$\uparrow$} & \multicolumn{2}{c}{Key words intact (\%)$\uparrow$}\\",
          r"\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(l){10-11}",
@@ -153,12 +153,12 @@ def witness_tex(df: pd.DataFrame) -> str:
             L.append(f"{TASK_NAME[t] if i == 0 else ''} & {SUT_NAME[s]} & " + " & ".join(row) + r"\\")
         if t != TASKS[-1]:
             L.append(r"\midrule")
-    return "\n".join(L + [r"\bottomrule", r"\end{tabular}"]) + "\n"
+    return "\n".join(L + [r"\bottomrule", r"\end{tabular*}"]) + "\n"
 
 
 def edits_tex(df: pd.DataFrame) -> str:
     """Per model x task: kinds of edit in the minimal question witness of text-driven and joint failures (% of failures)."""
-    L = [r"\begin{tabular}{@{}ll" + "c" * 8 + r"@{}}", r"\toprule",
+    L = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll" + "c" * 8 + r"@{}}", r"\toprule",
          r" & & \multicolumn{4}{c}{Text-driven failures (\%)} & \multicolumn{4}{c}{Joint failures (\%)}\\",
          r"\cmidrule(lr){3-6}\cmidrule(l){7-10}",
          r"Task & Model & " + " & ".join([KIND_NAME[k] for k in KINDS] * 2) + r"\\", r"\midrule"]
@@ -172,7 +172,7 @@ def edits_tex(df: pd.DataFrame) -> str:
             L.append(f"{TASK_NAME[t] if i == 0 else ''} & {SUT_NAME[s]} & " + " & ".join(row) + r"\\")
         if t != TASKS[-1]:
             L.append(r"\midrule")
-    return "\n".join(L + [r"\bottomrule", r"\end{tabular}"]) + "\n"
+    return "\n".join(L + [r"\bottomrule", r"\end{tabular*}"]) + "\n"
 
 
 def parts_figure(df: pd.DataFrame):
@@ -329,9 +329,9 @@ def witness_pairs_figure():
 
 def main(paper: Path) -> None:
     df = collect()
-    (paper / "generated" / "tables").mkdir(parents=True, exist_ok=True)
-    (paper / "generated" / "tables" / "rq2_witness.tex").write_text(witness_tex(df))
-    (paper / "generated" / "tables" / "rq2_edits.tex").write_text(edits_tex(df))
+    (paper / "tables").mkdir(parents=True, exist_ok=True)
+    (paper / "tables" / "rq2_witness.tex").write_text(witness_tex(df))
+    (paper / "tables" / "rq2_edits.tex").write_text(edits_tex(df))
     (paper / "generated" / "figures").mkdir(parents=True, exist_ok=True)
     for name, fig, sub in (("rq2_parts", parts_figure(df), "figures"), ("gallery", gallery_figure(), "generated/figures"),
                            ("rq2_witness_pairs", witness_pairs_figure(), "figures")):

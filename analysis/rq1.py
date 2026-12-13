@@ -185,7 +185,7 @@ def boundary_tex(B: pd.DataFrame) -> str:
     shown = [c for c in CLASSES if B[f"asr_{c}"].fillna(0).gt(0).any()]      # drop classes that never occur
     k = len(shown)
     sh = lambda a, b: f"{a + k}-{b + k}"
-    L = [r"\begin{tabular}{@{}ll" + "r" * (1 + k) + r"rrrrrrrr@{}}", r"\toprule",
+    L = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll" + "r" * (1 + k) + r"rrrrrrrr@{}}", r"\toprule",
          r" & & \multicolumn{" + str(1 + k) + r"}{c}{ASR \%} & \multicolumn{4}{c}{Image to seed} & "
          r"\multicolumn{2}{c}{Question to seed} & \multicolumn{2}{c}{Equilibrium $|g|$}\\",
          r"\cmidrule(lr){3-" + str(3 + k) + "}" + rf"\cmidrule(lr){{{sh(4, 7)}}}\cmidrule(lr){{{sh(8, 9)}}}\cmidrule(l){{{sh(10, 11)}}}",
@@ -204,10 +204,10 @@ def boundary_tex(B: pd.DataFrame) -> str:
                      f"{_f(r.g_on)} & {_f(r.g_off)}\\\\")
         if t != TASKS[-1]:
             L.append(r"\midrule")
-    return "\n".join(L + [r"\bottomrule", r"\end{tabular}"]) + "\n"
+    return "\n".join(L + [r"\bottomrule", r"\end{tabular*}"]) + "\n"
 
 def efficiency_tex(E: pd.DataFrame) -> str:
-    L = [r"\begin{tabular}{@{}llrrrrrr@{}}", r"\toprule",
+    L = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrr@{}}", r"\toprule",
          r" & & Runtime & SUT eval. & Eval.\ to first & Stage-2 eval. & \multicolumn{2}{c}{Aggressiveness}\\",
          r"\cmidrule(l){7-8}",
          r"Task & Model & per run (s)$\downarrow$ & per run$\downarrow$ & failure$\downarrow$ & per failure$\downarrow$ & "
@@ -218,7 +218,7 @@ def efficiency_tex(E: pd.DataFrame) -> str:
                      f"{_f(r.first_failure_eval, 0)} & {_f(r.stage2_calls, 0)} & {_f(r.aggr_img)} & {_f(r.aggr_txt)}\\\\")
         if t != TASKS[-1]:
             L.append(r"\midrule")
-    return "\n".join(L + [r"\bottomrule", r"\end{tabular}"]) + "\n"
+    return "\n".join(L + [r"\bottomrule", r"\end{tabular*}"]) + "\n"
 
 
 def margin_figure(df: pd.DataFrame):
@@ -248,9 +248,9 @@ def margin_figure(df: pd.DataFrame):
 def main(paper: Path) -> None:
     df = collect()
     B, E = boundary_table(df), efficiency_table(df)
-    (paper / "generated" / "tables").mkdir(parents=True, exist_ok=True)
-    (paper / "generated" / "tables" / "rq1_boundary.tex").write_text(boundary_tex(B))
-    (paper / "generated" / "tables" / "rq1_efficiency.tex").write_text(efficiency_tex(E))
+    (paper / "tables").mkdir(parents=True, exist_ok=True)
+    (paper / "tables" / "rq1_boundary.tex").write_text(boundary_tex(B))
+    (paper / "tables" / "rq1_efficiency.tex").write_text(efficiency_tex(E))
     fig = margin_figure(df)
     fig.savefig(paper / "figures" / "rq1_margin.pdf", bbox_inches="tight")
     fig.savefig(OUT / "rq1_margin.png", dpi=130, bbox_inches="tight")
