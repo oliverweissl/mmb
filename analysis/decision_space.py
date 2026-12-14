@@ -13,7 +13,7 @@ import json, sys, textwrap
 from pathlib import Path
 import numpy as np, pandas as pd
 import matplotlib
-from texstyle import tex_escape
+from texstyle import tex_escape, DARK, WRONG, REGION, INK, MID
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.offsetbox import OffsetImage, AnnotationBbox, VPacker, HPacker, TextArea
@@ -22,7 +22,7 @@ from sklearn.decomposition import PCA
 from sklearn.tree import DecisionTreeClassifier
 
 RUN = Path("runs/RQ1/runs/imagenet/internvl/RQ1_imagenet_internvl_seed_90_1796675913")   # cat -> dog, image-driven
-BLUE, RED = "#1a5fb4", "#b3261e"
+BLUE, RED = DARK, WRONG          # correct answer in grey, wrong answer in red (texstyle palette)
 
 
 def rotated_trees(Z, y, n=200, seed=0):
@@ -67,9 +67,9 @@ def main(paper, run=RUN):
     assert ((vote(trees, Z) >= 0.5) == (y == 1)).all(), "no scored input may lie on the wrong side"
     U, V = np.meshgrid(np.linspace(lo[0], hi[0], 500), np.linspace(lo[1], hi[1], 500))
     D = vote(trees, np.c_[U.ravel(), V.ravel()]).reshape(U.shape)
-    ax.contourf(U, V, D, levels=[-0.5, 0.5], colors=["0.88"])
-    ax.contour(U, V, D, levels=[0.5], colors="0.3", linewidths=1.2, linestyles="--")
-    ax.scatter(Z[y == 1, 0], Z[y == 1, 1], s=6, c=BLUE, alpha=0.35, lw=0, label=f"answer {cats[truth]}")
+    ax.contourf(U, V, D, levels=[-0.5, 0.5], colors=[REGION])
+    ax.contour(U, V, D, levels=[0.5], colors=INK, linewidths=1.0, linestyles="--")
+    ax.scatter(Z[y == 1, 0], Z[y == 1, 1], s=6, c=BLUE, alpha=0.25, lw=0, label=f"answer {cats[truth]}")
     ax.scatter(Z[y == 0, 0], Z[y == 0, 1], s=10, c=RED, alpha=0.8, lw=0, label=f"answer {cats[comp]}")
     names = ["seed", "image", "text", "both"]
     ok = [1] + [int(a == truth) for a in cl.argmax]
@@ -94,7 +94,7 @@ def main(paper, run=RUN):
         box = VPacker(children=[parts[0], body], align="center", pad=2, sep=3)
         ab = AnnotationBbox(box, F[i], xybox=offs[i], xycoords="data", boxcoords="offset points",
                             frameon=False,
-                            arrowprops=dict(arrowstyle="<-", color="0.4", lw=0.9, shrinkA=0, shrinkB=6))
+                            arrowprops=dict(arrowstyle="<-", color=MID, lw=0.8, shrinkA=0, shrinkB=6))
         ax.add_artist(ab)
     ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1])
     ax.set_xticks([]); ax.set_yticks([])

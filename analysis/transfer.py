@@ -13,6 +13,7 @@ from pathlib import Path
 
 import matplotlib
 import texstyle  # noqa: F401
+from texstyle import DARK, MID
 import numpy as np
 import pandas as pd
 
@@ -39,7 +40,7 @@ def figure(F: pd.DataFrame):
                 g = F[(F.task == t) & (F.source == s) & (F.cls == c)]
                 x = i + (j - 1) * w
                 if not len(g):
-                    ax.text(x, 0.01, "--", ha="center", va="bottom", fontsize=6.5, color="0.5")
+                    ax.text(x, 0.01, "--", ha="center", va="bottom", fontsize=6.5, color=MID)
                     continue
                 ax.bar(x, g.tau.mean(), w * 0.92, color=CLS_COLOR[c], alpha=0.45, lw=0)
                 ax.bar(x, g.both.mean(), w * 0.92, color=CLS_COLOR[c], lw=0)
@@ -49,11 +50,11 @@ def figure(F: pd.DataFrame):
         ax.set_ylim(0, 0.8); ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8], ["0", "20", "40", "60", "80"])
         ax.tick_params(labelsize=7.5)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.yaxis.grid(True, lw=0.4, color="0.85"); ax.set_axisbelow(True)
+        ax.yaxis.grid(True); ax.set_axisbelow(True)
     axes[0].set_ylabel(r"failures that transfer (\%)", fontsize=8)
     axes[0].set_xlabel("model the failure was found on", fontsize=8); axes[1].set_xlabel("model the failure was found on", fontsize=8)
     h = [plt.Rectangle((0, 0), 1, 1, color=CLS_COLOR[c], alpha=0.45, lw=0) for c in CLS]
-    h += [plt.Rectangle((0, 0), 1, 1, color="0.35", lw=0), plt.Rectangle((0, 0), 1, 1, color="0.35", alpha=0.45, lw=0)]
+    h += [plt.Rectangle((0, 0), 1, 1, color=DARK, lw=0), plt.Rectangle((0, 0), 1, 1, color=DARK, alpha=0.45, lw=0)]
     fig.legend(h, [CLS_NAME[c] for c in CLS] + ["both other models fail", "one other model fails"], loc="upper center",
                ncol=5, fontsize=7.5, frameon=False, bbox_to_anchor=(0.5, 1.08), handlelength=1.2, columnspacing=1.0)
     fig.tight_layout()

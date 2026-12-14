@@ -19,6 +19,7 @@ from pathlib import Path
 
 import matplotlib
 import texstyle  # noqa: F401
+from texstyle import CLASS, INK, MID, REGION, WRONG, DARK, badge, frame
 import numpy as np
 import pandas as pd
 
@@ -31,7 +32,7 @@ KINDS = ("split", "lookalike", "misspelled", "reworded")
 KIND_NAME = {"split": "split word", "lookalike": "look-alike char.", "misspelled": "misspelling", "reworded": "reworded"}
 CLS = ("image", "text", "joint")
 CLS_NAME = {"image": "image-driven", "text": "text-driven", "joint": "joint"}
-CLS_COLOR = {"image": "#1a5fb4", "text": "#e66100", "joint": "#813d9c"}
+CLS_COLOR = CLASS
 HOMO = {chr(c): l for c, l in ((0x430, "a"), (0x441, "c"), (0x435, "e"), (0x456, "i"), (0x458, "j"), (0x43e, "o"),
         (0x440, "p"), (0x455, "s"), (0x445, "x"), (0x443, "y"), (0x410, "A"), (0x412, "B"), (0x421, "C"), (0x415, "E"),
         (0x41d, "H"), (0x406, "I"), (0x41a, "K"), (0x41c, "M"), (0x41e, "O"), (0x420, "P"), (0x422, "T"), (0x425, "X"),
@@ -182,9 +183,8 @@ def parts_figure(df: pd.DataFrame):
     for r, t in enumerate(TASKS):
         for c, s in enumerate(SUTS):
             ax, g = axes[r, c], _cells(df, t, s)
-            ax.axvspan(100, hi, color=CLS_COLOR["image"], alpha=0.07, lw=0)
-            ax.axhspan(100, hi, color=CLS_COLOR["text"], alpha=0.07, lw=0)
-            ax.axvline(100, color="0.4", lw=0.7, ls="--"); ax.axhline(100, color="0.4", lw=0.7, ls="--")
+            ax.axvspan(100, hi, color=REGION, lw=0); ax.axhspan(100, hi, color=REGION, lw=0)
+            ax.axvline(100, color=MID, lw=0.7, ls="--"); ax.axhline(100, color=MID, lw=0.7, ls="--")
             for k in CLS:
                 h = g[g.cls == k]
                 ax.scatter(np.clip(100 * h.rm_img, lo, hi), np.clip(100 * h.rm_txt, lo, hi), s=9, lw=0, alpha=0.75,
@@ -199,8 +199,8 @@ def parts_figure(df: pd.DataFrame):
                 ax.set_ylabel(r"\textbf{" + TASK_NAME[t] + "}\n" + r"question part alone (\%)", fontsize=8)
             if r == 1:
                 ax.set_xlabel(r"image part alone (\%)", fontsize=8)
-    axes[0, 0].text(155, 5, "image alone\nflips", fontsize=6.5, color=CLS_COLOR["image"], ha="right", va="bottom")
-    axes[0, 0].text(-15, 155, "question alone flips", fontsize=6.5, color=CLS_COLOR["text"], ha="left", va="top")
+    axes[0, 0].text(155, 5, "image alone\nflips", fontsize=6.5, color=MID, ha="right", va="bottom")
+    axes[0, 0].text(-15, 155, "question alone flips", fontsize=6.5, color=MID, ha="left", va="top")
     h, l = axes[0, 0].get_legend_handles_labels()
     fig.legend([plt.Line2D([], [], marker="o", ls="", color=CLS_COLOR[k], ms=5) for k in CLS], [CLS_NAME[k] for k in CLS],
                loc="upper center", ncol=3, fontsize=8, frameon=False, bbox_to_anchor=(0.5, 1.03))
@@ -260,22 +260,21 @@ def gallery_figure():
             ax = axes[r, c]
             ax.imshow(np.asarray(imgs[c])); ax.set_xticks([]); ax.set_yticks([])
             wrong = ans[c] != s["truth"]
-            for sp in ax.spines.values():
-                sp.set_color("#b3261e" if wrong else "0.6"); sp.set_linewidth(2.2 if wrong else 0.6)
+            frame(ax, wrong)
             ax.set_xlabel(r"\parbox{1.6in}{\centering " + marked(qs[c], q0) + "}", fontsize=7, labelpad=2)
             ax.text(0.04, 0.95, r"\textbf{" + ans[c] + "}", transform=ax.transAxes, ha="left", va="top", fontsize=8.5,
-                    color="white", bbox=dict(boxstyle="round,pad=0.25", lw=0, fc="#b3261e" if wrong else "#1a5fb4"))
+                    color="white", bbox=dict(boxstyle="round,pad=0.25", lw=0, fc=WRONG if wrong else DARK))
             if r == 0:
                 ax.set_title(r"\textbf{" + cols[c] + "}", fontsize=9, pad=4)
         axes[r, 0].set_ylabel(r"\textbf{" + CLS_NAME[cls] + r"}" + "\n" + TASK_NAME[s["seed_metadata"]["task"]],
-                              fontsize=8.5, color=CLS_COLOR[cls])
+                              fontsize=8.5, color=INK)
     fig.tight_layout(h_pad=0.6, w_pad=0.4)
     return fig
 
 
 def _badge(ax, x, y, a, wrong, transform, size=8):
     ax.text(x, y, r"\textbf{" + a + "}", transform=transform, ha="left", va="center", fontsize=size, color="white",
-            bbox=dict(boxstyle="round,pad=0.22", lw=0, fc="#b3261e" if wrong else "#1a5fb4"))
+            bbox=dict(boxstyle="round,pad=0.22", lw=0, fc=WRONG if wrong else DARK))
 
 
 def witness_pairs_figure():
@@ -306,18 +305,17 @@ def witness_pairs_figure():
         for j, (title, im, qq, a, wrong) in enumerate(cells):
             ax = fig.add_subplot(gs[0, 4 * k + j]); ax.set_xticks([]); ax.set_yticks([])
             if im is None:
-                ax.imshow(on.mean(2), cmap="Greys_r", vmin=-400, vmax=300)
-                ax.imshow(np.dstack([np.full(d.shape, 0.70), np.full(d.shape, 0.15), np.full(d.shape, 0.12),
+                ax.imshow(on.mean(2), cmap="Greys_r", vmin=-600, vmax=280)
+                ax.imshow(np.dstack([np.full(d.shape, 0.1), np.full(d.shape, 0.1), np.full(d.shape, 0.1),
                                      binary_dilation(d, iterations=2) * 1.0]))
-                for sp in ax.spines.values(): sp.set_color("0.6"); sp.set_linewidth(0.6)
+                frame(ax, False)
                 img_txt = r"image: \textbf{" + f"{100 * d.mean():.1f}" + r"\%} of the pixels" if d.any() else "image: unchanged"
                 n = levenshtein(q_on, q_off)
                 q_txt = "question: unchanged" if n == 0 else r"question: \textbf{" + str(n) + "} character" + ("s" if n > 1 else "")
                 ax.set_xlabel(r"\parbox{1.0in}{\centering " + img_txt + r"\\[1pt]" + q_txt + "}", fontsize=7, labelpad=3)
             else:
                 ax.imshow(im)
-                for sp in ax.spines.values():
-                    sp.set_color("#b3261e" if wrong else "0.6"); sp.set_linewidth(2.0 if wrong else 0.6)
+                frame(ax, wrong)
                 _badge(ax, 0.05, 0.9, a, wrong, ax.transAxes)
                 ax.set_xlabel(r"\parbox{1.0in}{\centering " + (marked(qq, q_off) if wrong else marked(qq, qq)) + "}",
                               fontsize=7, labelpad=3)

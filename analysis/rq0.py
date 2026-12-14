@@ -140,13 +140,8 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
     return T
 
 
-# colour by weight on one scale for both channels (w in [1, 5]): brighter = lower weight, darker = higher weight
-W_RANGE = (1.0, 5.0)
-
-
-def weight_colour(w: float):
-    t = (w - W_RANGE[0]) / (W_RANGE[1] - W_RANGE[0])
-    return plt.get_cmap("viridis")(0.9 - 0.85 * t)
+# every tested weight in grey, the weight of the selected pair in the colour of its modality (texstyle.CLASS)
+from texstyle import CLASS, INK, MID, LIGHT  # noqa: E402
 
 
 def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
@@ -157,72 +152,64 @@ def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
     return lo, q1, med, q3, hi
 
 
-def _panel(ax, d: pd.DataFrame, ylabel: str, title: str, sel: float | None = None):
+def _panel(ax, d: pd.DataFrame, ylabel: str, title: str, sel: float | None = None, colour: str = INK):
     """Per tested weight a box-plot cross centred at the medians: thick bars = interquartile range of eff
     (horizontal) and of realism (vertical), thin lines = whiskers (1.5 IQR)."""
     handles = []
     for w, g in sorted(d.groupby("weight"), key=lambda t: t[1].step.iloc[0]):
-        c = weight_colour(w)
-        on = sel is None or w == sel   # the weight of the selected pair is highlighted, the others are faded
-        a, z = (0.9, 5) if on else (0.3, 2)
+        on = sel is not None and w == sel   # the weight of the selected pair in colour, the others in grey
+        c, a, z = (colour, 1.0, 5) if on else (MID, 0.45, 2)
         xl, x1, xm, x3, xh = _box(g.eff)
         yl, y1, ym, y3, yh = _box(g.real)
-        if sel is not None and on:      # black halo under the selected cross
-            for xs, ys, lw in (([xl, xh], [ym, ym], 2.6), ([xm, xm], [yl, yh], 2.6), ([x1, x3], [ym, ym], 7.5),
-                               ([xm, xm], [y1, y3], 7.5)):
-                ax.plot(xs, ys, color="black", lw=lw, solid_capstyle="butt", zorder=z - 1)
         ax.plot([xl, xh], [ym, ym], color=c, lw=0.9, alpha=a, solid_capstyle="butt", zorder=z)
         ax.plot([xm, xm], [yl, yh], color=c, lw=0.9, alpha=a, solid_capstyle="butt", zorder=z)
-        ax.plot([x1, x3], [ym, ym], color=c, lw=4.5, alpha=a, solid_capstyle="butt", zorder=z)
-        ax.plot([xm, xm], [y1, y3], color=c, lw=4.5, alpha=a, solid_capstyle="butt", zorder=z)
+        ax.plot([x1, x3], [ym, ym], color=c, lw=3.2, alpha=a, solid_capstyle="butt", zorder=z)
+        ax.plot([xm, xm], [y1, y3], color=c, lw=3.2, alpha=a, solid_capstyle="butt", zorder=z)
+        ax.annotate(f"{w:g}", (xm, ym), xytext=(3, 2), textcoords="offset points", fontsize=6.5 if on else 5.5,
+                    color=c if on else MID, zorder=z + 1, fontweight="bold" if on else "normal")
         for x, y in ((xl, ym), (xh, ym)):
             ax.plot([x, x], [y - 0.006, y + 0.006], color=c, lw=0.9, alpha=a, zorder=z)
         for x, y in ((xm, yl), (xm, yh)):
             ax.plot([x - 0.008, x + 0.008], [y, y], color=c, lw=0.9, alpha=a, zorder=z)
-        handles.append(plt.Line2D([], [], color=c, lw=6, alpha=a, label=f"{w:g}" + (" (selected)" if sel is not None and on else "")))
-    ax.axvline(0.5, ls="--", color="0.5", lw=0.7)
+    ax.axvline(0.5, ls="--", color=MID, lw=0.7)
     ax.set_xlim(0, 1)
     ax.set_ylim(max(0.0, d.real.min() - .03), 1.0)
     ax.set_xlabel(r"Effectiveness $\uparrow$")
     ax.set_ylabel(ylabel + r" $\uparrow$")
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_box_aspect(1)
-    n, nc = len(handles), 5  # matplotlib fills legend columns first: reorder so the entries read left to right
-    rows = -(-n // nc)
-    handles = [handles[r * nc + c] for c in range(nc) for r in range(rows) if r * nc + c < n]
-    ax.legend(handles=handles, title=f"{title}: $w$ in search order", title_fontsize=8, fontsize=7, ncol=5,
-              loc="lower center", bbox_to_anchor=(0.5, 1.01), frameon=False, handlelength=1.2, columnspacing=0.8)
+    ax.set_title(title + r": tested weights $w$", fontsize=9)
 
 
 def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
-    fig = plt.figure(figsize=(13, 4.8))
-    gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.1], wspace=0.3)
+    fig = plt.figure(figsize=(7.0, 2.6))
+    gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.1], wspace=0.45)
     best = T[T.balanced].sort_values("score").iloc[-1] if T.balanced.any() else None
-    _panel(fig.add_subplot(gs[0]), im, r"$\mathrm{real}_\mathrm{img}$", "image", None if best is None else best.w_img)
-    _panel(fig.add_subplot(gs[1]), tx, r"$\mathrm{real}_\mathrm{txt}$", "question", None if best is None else best.w_txt)
+    _panel(fig.add_subplot(gs[0]), im, r"$\mathrm{real}_\mathrm{img}$", "image", None if best is None else best.w_img, CLASS["image"])
+    _panel(fig.add_subplot(gs[1]), tx, r"$\mathrm{real}_\mathrm{txt}$", "question", None if best is None else best.w_txt, CLASS["text"])
     ax = fig.add_subplot(gs[2])
     wi, wt = im.attrs["order"], tx.attrs["order"]
     S = T.pivot(index="w_txt", columns="w_img", values="score").loc[wt, wi].to_numpy()
     B = T.pivot(index="w_txt", columns="w_img", values="balanced").loc[wt, wi].to_numpy().astype(bool)
-    h = ax.imshow(np.where(B, S, np.nan), cmap="coolwarm", origin="lower", aspect="auto")  # unbalanced: no colour
+    h = ax.imshow(np.where(B, S, np.nan), cmap=matplotlib.colors.LinearSegmentedColormap.from_list("g", ["#f7f7f7", "#7a7a7a"]), origin="lower", aspect="auto")  # unbalanced: no colour
     best = T[T.balanced].sort_values("score").iloc[-1] if T.balanced.any() else None
     for a in range(len(wi)):
         for b in range(len(wt)):
             if B[b, a]:
-                ax.text(a, b, f"{S[b, a]:.2f}", ha="center", va="center", fontsize=6.5)
+                ax.text(a, b, f"{S[b, a]:.2f}", ha="center", va="center", fontsize=5.5)
             else:
                 ax.add_patch(plt.Rectangle((a - .5, b - .5), 1, 1, facecolor="white", hatch="////", lw=0,
-                                           edgecolor="0.6"))
+                                           edgecolor=LIGHT))
     if best is not None:
         a, b = wi.index(best.w_img), wt.index(best.w_txt)
-        ax.add_patch(plt.Rectangle((a - .5, b - .5), 1, 1, fill=False, lw=2, color="black"))
-    ax.set_xticks(range(len(wi)), [f"{w:g}" for w in wi], fontsize=7)
-    ax.set_yticks(range(len(wt)), [f"{w:g}" for w in wt], fontsize=7)
+        ax.add_patch(plt.Rectangle((a - .5, b - .5), 1, 1, fill=False, lw=1.6, color=INK))
+    ax.set_xticks(range(len(wi)), [f"{w:g}" for w in wi], fontsize=6, rotation=90)
+    ax.set_yticks(range(len(wt)), [f"{w:g}" for w in wt], fontsize=6)
     ax.set_xlabel(r"$w_\mathrm{img}$ (search order)")
     ax.set_ylabel(r"$w_\mathrm{txt}$ (search order)")
     ax.set_title(r"balance score $\uparrow$", fontsize=9)
     ax.set_box_aspect(1)
-    fig.colorbar(h, ax=ax, fraction=0.046, pad=0.03)
+    cb = fig.colorbar(h, ax=ax, fraction=0.046, pad=0.03); cb.ax.tick_params(labelsize=6); cb.outline.set_linewidth(0.4)
     return fig, best
 
 
