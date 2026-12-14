@@ -176,35 +176,41 @@ def edits_tex(df: pd.DataFrame) -> str:
     return "\n".join(L + [r"\bottomrule", r"\end{tabular*}"]) + "\n"
 
 
+def confidence(g):
+    """Confidence in the wrong answer, sigma(-g): the share of the strongest wrong answer in the probability of it and the
+    true answer. 0 = all on the true answer, 1 = all on the wrong answer, 0.5 = the decision boundary."""
+    return 1 / (1 + np.exp(np.asarray(g, float)))
+
+
 def parts_figure(df: pd.DataFrame):
-    """Share of the seed margin each part removes alone; 100% = the part alone flips the answer."""
-    lo, hi = -20, 160
+    """Confidence in the wrong answer with the image part alone (x) and the question part alone (y); beyond 0.5 the part
+    alone flips the answer."""
     fig, axes = plt.subplots(2, 3, figsize=(7.0, 4.4), sharex=True, sharey=True)
     for r, t in enumerate(TASKS):
         for c, s in enumerate(SUTS):
             ax, g = axes[r, c], _cells(df, t, s)
-            ax.axvspan(100, hi, color=REGION, lw=0); ax.axhspan(100, hi, color=REGION, lw=0)
-            ax.axvline(100, color=MID, lw=0.7, ls="--"); ax.axhline(100, color=MID, lw=0.7, ls="--")
+            ax.axvspan(0.5, 1, color=REGION, lw=0); ax.axhspan(0.5, 1, color=REGION, lw=0)
+            ax.axvline(0.5, color=MID, lw=0.7, ls="--"); ax.axhline(0.5, color=MID, lw=0.7, ls="--")
             for k in CLS:
                 h = g[g.cls == k]
-                ax.scatter(np.clip(100 * h.rm_img, lo, hi), np.clip(100 * h.rm_txt, lo, hi), s=9, lw=0, alpha=0.75,
+                ax.scatter(confidence(h.g0 * (1 - h.rm_img)), confidence(h.g0 * (1 - h.rm_txt)), s=9, lw=0, alpha=0.75,
                            color=CLS_COLOR[k], label=CLS_NAME[k])
-            ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-            ax.set_xticks([0, 50, 100, 150]); ax.set_yticks([0, 50, 100, 150])
-            ax.tick_params(labelsize=7)
-            ax.spines[["top", "right"]].set_visible(False)
+            ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+            ax.set_xticks([0, 0.25, 0.5, 0.75, 1]); ax.set_yticks([0, 0.25, 0.5, 0.75, 1])
+            ax.set_box_aspect(1)
             if r == 0:
                 ax.set_title(SUT_NAME[s], fontsize=9)
             if c == 0:
-                ax.set_ylabel(r"\textbf{" + TASK_NAME[t] + "}\n" + r"question part alone (\%)", fontsize=8)
+                ax.set_ylabel(r"\textbf{" + TASK_NAME[t] + "}\n" + r"question part alone", fontsize=8)
             if r == 1:
-                ax.set_xlabel(r"image part alone (\%)", fontsize=8)
-    axes[0, 0].text(155, 5, "image alone\nflips", fontsize=6.5, color=MID, ha="right", va="bottom")
-    axes[0, 0].text(-15, 155, "question alone flips", fontsize=6.5, color=MID, ha="left", va="top")
-    h, l = axes[0, 0].get_legend_handles_labels()
+                ax.set_xlabel(r"image part alone", fontsize=8)
+    axes[0, 0].text(0.97, 0.03, "image alone\nflips", fontsize=6.5, color=MID, ha="right", va="bottom")
+    axes[0, 0].text(0.03, 0.97, "question alone flips", fontsize=6.5, color=MID, ha="left", va="top")
     fig.legend([plt.Line2D([], [], marker="o", ls="", color=CLS_COLOR[k], ms=5) for k in CLS], [CLS_NAME[k] for k in CLS],
                loc="upper center", ncol=3, fontsize=8, frameon=False, bbox_to_anchor=(0.5, 1.03))
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.035, 1, 1))
+    fig.text(0.5, 0.012, r"both axes: confidence in the wrong answer \quad (0: true answer, \ 0.5: boundary, \ 1: wrong answer)",
+             ha="center", va="bottom", fontsize=8)
     return fig
 
 
