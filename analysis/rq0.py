@@ -141,7 +141,7 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
 
 
 # every tested weight in grey, the weight of the selected pair in the colour of its modality (texstyle.CLASS)
-from texstyle import CLASS, INK, MID, LIGHT  # noqa: E402
+from texstyle import CLASS, INK, MID, LIGHT, HEAT  # noqa: E402
 
 
 def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
@@ -191,7 +191,7 @@ def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
     wi, wt = im.attrs["order"], tx.attrs["order"]
     S = T.pivot(index="w_txt", columns="w_img", values="score").loc[wt, wi].to_numpy()
     B = T.pivot(index="w_txt", columns="w_img", values="balanced").loc[wt, wi].to_numpy().astype(bool)
-    h = ax.imshow(np.where(B, S, np.nan), cmap=matplotlib.colors.LinearSegmentedColormap.from_list("g", ["#f7f7f7", "#7a7a7a"]), origin="lower", aspect="auto")  # unbalanced: no colour
+    h = ax.imshow(np.where(B, S, np.nan), cmap=HEAT, origin="lower", aspect="auto")  # unbalanced: no colour
     best = T[T.balanced].sort_values("score").iloc[-1] if T.balanced.any() else None
     for a in range(len(wi)):
         for b in range(len(wt)):

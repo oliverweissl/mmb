@@ -3,6 +3,7 @@ the paper's font (Linux Libertine, as in acmart)."""
 import os
 from pathlib import Path
 import matplotlib
+import numpy as np
 
 _TINYTEX = Path.home() / ".TinyTeX" / "bin" / "x86_64-linux"
 if _TINYTEX.is_dir() and str(_TINYTEX) not in os.environ.get("PATH", ""):
@@ -27,6 +28,8 @@ LIGHT = "#cfcfcf"        # faded data, grid
 REGION = "#ececec"       # shaded regions (competitor's side of a boundary, "part alone flips")
 WRONG = "#b2182b"        # wrong answer
 CLASS = {"image": "#2166ac", "text": "#e08214", "joint": "#7b3294"}   # blue / orange / purple (colour-blind safe)
+# continuous values in a matrix (heatmaps): one sequential heat scale, light = low, dark red = high
+HEAT = matplotlib.colors.LinearSegmentedColormap.from_list("heat", matplotlib.colormaps["YlOrRd"](np.linspace(0.05, 0.8, 256)))
 
 matplotlib.rcParams.update({
     "font.size": 8, "axes.titlesize": 9, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7,
