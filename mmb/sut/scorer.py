@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import datetime
 import gc
+import re
 
 import numpy as np
 import torch
@@ -37,11 +39,22 @@ class VLMScorer:
             model_id, torch_dtype=self.default_dtype, device_map=str(self._device),
         )
 
+    # Ministral's chat template writes today's and yesterday's date into its system prompt, so its scores change with
+    # the calendar day; date="YYYY-MM-DD" pins both (None: the template's own clock, as in the RQ1 runs)
+    date: str | None = None
+
+    def _pin_date(self, text: str) -> str:
+        if self.date is None:
+            return text
+        y = (datetime.date.fromisoformat(self.date) - datetime.timedelta(days=1)).isoformat()
+        text = re.sub(r"The current date is \d{4}-\d{2}-\d{2}\.", f"The current date is {self.date}.", text)
+        return re.sub(r'"yesterday" is \d{4}-\d{2}-\d{2}', f'"yesterday" is {y}', text)
+
     def _prepare_inputs(self, image: Image.Image, prompt: str) -> dict:
         messages = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": prompt}]}]
-        text = self._processor.apply_chat_template(
+        text = self._pin_date(self._processor.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=False,
-        )
+        ))
         return self._processor(text=[text], images=[image], return_tensors="pt").to(self._device)
 
     @property

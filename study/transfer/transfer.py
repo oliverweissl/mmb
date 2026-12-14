@@ -6,6 +6,7 @@ source model included (reproduction check). Canonical scoring: one input at a ti
 """
 from __future__ import annotations
 
+import datetime
 import gc
 import glob
 import json
@@ -35,7 +36,7 @@ def failures() -> list[dict]:
         s = json.loads((run / "stats.json").read_text())
         bp = json.loads((run / "stage1_boundary_pair.json").read_text())
         out.append(dict(run=str(run), task=s["seed_metadata"]["task"], source=s["run_meta"]["sut"], cls=cls,
-                        truth=s["truth"], cats=s["categories"], suffix=s["answer_format"],
+                        truth=s["truth"], cats=s["categories"], suffix=s["answer_format"], item=s["seed_metadata"]["item"],
                         q0=bp.get("seed_question") or json.loads((run / "stage2_isolation.json").read_text())["seed_question"],
                         q=bp["on"]["text"]))
     return out
@@ -46,12 +47,24 @@ def model_id(sut: str) -> str:
     return json.loads(Path(p).read_text())["config_snapshot"]["sut"]["model_id"]
 
 
+def ministral_dates() -> dict:
+    """Date of Ministral's own run per (task, item): its chat template writes the current date into the system prompt,
+    so its scores are reproduced only with the date of the run."""
+    out = {}
+    for p in glob.glob(str(ROOT / "runs" / "*" / "ministral" / "*" / "stats.json")):
+        s = json.loads(Path(p).read_text())
+        ts = int(Path(p).parent.name.rsplit("_", 1)[1])
+        out[(s["seed_metadata"]["task"], s["seed_metadata"]["item"])] = datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+    return out
+
+
 def margin(lp: np.ndarray, t: int) -> float:
     return float(lp[t] - np.max(np.delete(lp, t)))
 
 
 def main() -> None:
     F = failures()
+    dates = ministral_dates()
     done = pd.read_csv(CSV) if CSV.exists() else pd.DataFrame(columns=["target"])
     for target in SUTS:
         if target in set(done.target):
@@ -63,6 +76,8 @@ def main() -> None:
             t = cats.index(f["truth"])
             suffix = f["suffix"].format(categories=", ".join(cats))
             r = dict(run=f["run"], task=f["task"], source=f["source"], target=target, cls=f["cls"], truth=f["truth"])
+            if target == "ministral":
+                scorer.date = dates[(f["task"], f["item"])]
             for name, img, q in (("seed", "anchor_recon.png", f["q0"]), ("fail", "stage1_on.png", f["q"])):
                 with torch.no_grad():
                     lp = scorer.score_categories_sum_tensor(Image.open(run / img).convert("RGB"), q + suffix, cats)
