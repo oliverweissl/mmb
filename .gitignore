@@ -7,6 +7,7 @@ study/*
 !study/rq0/
 !study/rq1/
 !study/seeds/
+!study/transfer/
 AGENTS.md
 CLAUDE.md
 .seedbank/
