@@ -82,7 +82,7 @@ def main(paper, run=RUN):
     q0, q1 = s2["seed_question"], s2["question_txt"]
     ex = [(orig, q0), (on, q0), (orig, q1), (on, q1)]
     g = [st["anchor_g"], s2["g_img"], s2["g_txt"], s2["g_both"]]
-    offs = [(-100, 12), (-120, 22), (75, -30), (95, -8)]                      # offsets (points) of the examples from their inputs
+    offs = [(-80, 5), (-75, 25), (80, -10), (95, 0)]                      # offsets (points) of the examples from their inputs
     for i in range(4):
         parts = [TextArea(r"\textbf{" + names[i] + "}", textprops=dict(fontsize=9))]
         if names[i] != "text":
@@ -90,8 +90,7 @@ def main(paper, run=RUN):
         if names[i] != "image":
             lines = r"\\".join(r"\texttt{" + tex_escape(l) + "}" for l in textwrap.wrap(ex[i][1], 24))
             parts.append(TextArea(r"\shortstack[l]{" + lines + "}", textprops=dict(fontsize=7, backgroundcolor="white")))
-        body = HPacker(children=parts[1:], align="center", pad=0, sep=4)
-        box = VPacker(children=[parts[0], body], align="center", pad=2, sep=3)
+        box = VPacker(children=parts, align="center", pad=2, sep=3)          # label, image, question underneath
         ab = AnnotationBbox(box, F[i], xybox=offs[i], xycoords="data", boxcoords="offset points",
                             frameon=False,
                             arrowprops=dict(arrowstyle="<-", color=MID, lw=0.8, shrinkA=0, shrinkB=6))
