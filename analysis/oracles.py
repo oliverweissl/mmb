@@ -11,7 +11,11 @@ input x- (stage1_on.png, its question); for image-driven / joint failures also t
   question  key words intact (look-alike characters mapped back) and mutual entailment of seed and failing question
          by an NLI cross-encoder (DeBERTa-v3-base, MNLI/SNLI).
 
-  PYTHONPATH=. python analysis/oracles.py image|pope|question|report   # runs/RQ1/analysis/oracles.csv (one row per failure)
+  (c') the question normalised (zero-width, NFKC, look-alikes, re-joined split words, lowercase); orthographic-only
+         edits (same words up to <= 2 edits on words >= 4 letters): valid if protected words read within 1 edit;
+         rewrites: protected words intact and NLI mutual entailment >= 0.5 on the normalised text.
+
+  PYTHONPATH=. python analysis/oracles.py image|pope|question|question_norm|report|report_norm   # runs/RQ1/analysis/oracles.csv (one row per failure)
 """
 from __future__ import annotations
 
@@ -234,5 +238,132 @@ def report() -> None:
     print(pd.DataFrame(rows).to_string(index=False))
 
 
+# ---------------------------------------------------------------- (c') question, normalised (orthographic noise vs rewrite)
+
+GREEK = {chr(c): l for c, l in ((0x391, "A"), (0x392, "B"), (0x395, "E"), (0x396, "Z"), (0x397, "H"), (0x399, "I"),
+         (0x39a, "K"), (0x39c, "M"), (0x39d, "N"), (0x39f, "O"), (0x3a1, "P"), (0x3a4, "T"), (0x3a5, "Y"), (0x3a7, "X"),
+         (0x3bf, "o"), (0x3b1, "a"), (0x3c1, "p"), (0x3bd, "v"), (0x3b9, "i"), (0x3ba, "k"))}
+ZERO_WIDTH = "".join(map(chr, (0x200b, 0x200c, 0x200d, 0x2060, 0xfeff)))
+PUNCT = "?.,!;:"
+
+
+def confusables() -> dict:
+    from mmb.manipulators.text import HOMOGLYPHS
+    from rq2 import HOMO
+    return {**{v: k for k, v in HOMOGLYPHS.items()}, **HOMO, **GREEK}
+
+
+def words_of(q: str) -> list[str]:
+    return [w.strip(PUNCT) for w in q.split() if w.strip(PUNCT)]
+
+
+def normalise(q: str, seed_words: set[str], vocab: set[str], conf: dict) -> str:
+    """What a reader sees: zero-width removed, NFKC, look-alikes mapped to ASCII, lowercase, a word split by one interior
+    space re-joined when the joined token is a seed word, or a dictionary word whose parts are not both words."""
+    import unicodedata
+    q = "".join(conf.get(c, c) for c in unicodedata.normalize("NFKC", "".join(c for c in q if c not in ZERO_WIDTH)))
+    toks = [w.strip(PUNCT) for w in q.lower().split()]
+    out, i = [], 0
+    while i < len(toks):
+        if i + 1 < len(toks) and toks[i] and toks[i + 1]:
+            j = toks[i] + toks[i + 1]
+            if j in seed_words or (j in vocab and not (toks[i] in vocab and toks[i + 1] in vocab)):
+                out.append(j); i += 2; continue
+        if toks[i]:
+            out.append(toks[i])
+        i += 1
+    return " ".join(out)
+
+
+def question_norm() -> None:
+    from rq2 import osa
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    df = base()
+    conf = confusables()
+    vocab = {w.strip().lower() for w in open("/usr/share/dict/american-english") if w.strip().isalpha()}
+    vocab = {w for w in vocab if len(w) > 1} | {"a", "i"}
+    mid = "cross-encoder/nli-deberta-v3-base"
+    tok = AutoTokenizer.from_pretrained(mid)
+    net = AutoModelForSequenceClassification.from_pretrained(mid).eval()   # CPU: the GPU is shared
+    lab = {v.lower(): k for k, v in net.config.id2label.items()}
+
+    @torch.no_grad()
+    def nli(a, b):
+        return np.concatenate([net(**tok(a[k:k + 64], b[k:k + 64], return_tensors="pt", padding=True, truncation=True))
+                               .logits.softmax(-1).float().numpy() for k in range(0, len(a), 64)])
+
+    for col in ("fail", "wit"):
+        m = df[f"q_{col}"].notna()
+        rows = []
+        for q0, q, prot in zip(df.loc[m, "q_seed"], df.loc[m, f"q_{col}"], df.loc[m, "protect"]):
+            s = " ".join(w.lower() for w in words_of(q0))
+            sw = s.split()
+            n = normalise(q, set(sw), vocab, conf)
+            nw = n.split()
+            ortho = len(nw) == len(sw) and all(a == b or (len(a) >= 4 and osa(a, b) <= 2) for a, b in zip(sw, nw))
+            # variant: also one substitution or adjacent transposition on 3-letter words ("cae", "bsu"); shorter words exact
+            ortho3 = len(nw) == len(sw) and all(a == b or (len(a) >= 4 and osa(a, b) <= 2) or
+                                                (len(a) == 3 and len(b) == 3 and osa(a, b) <= 1) for a, b in zip(sw, nw))
+            prot = [p.lower().split() for p in json.loads(prot)]
+            if ortho3:   # aligned word by word: protected words read within one edit; strict: object word exact
+                d = []
+                for p in prot:
+                    i0 = next((i for i in range(len(sw) - len(p) + 1) if sw[i:i + len(p)] == p), None)
+                    # protected word at its seed position; if the seed itself misspells it (POPE "imange"): closest word
+                    d.append([osa(w, nw[i0 + k]) if i0 is not None else min(osa(w, x) for x in nw)
+                              for k, w in enumerate(p)])
+                key = all(x <= 1 for ps in d for x in ps)
+                key_strict = all(x == 0 for x in d[0]) and all(x <= 1 for ps in d[1:] for x in ps)
+            exact = all(" " + " ".join(p) + " " in " " + n + " " for p in prot)
+            key3 = key if ortho3 else exact
+            if not ortho:
+                key = key_strict = exact
+            rows.append(dict(s=s, n=n, ortho=ortho, key=key, key_strict=key_strict, ortho3=ortho3, key3=key3))
+        r = pd.DataFrame(rows, index=df.index[m])
+        p1, p2 = nli(r.s.tolist(), r.n.tolist()), nli(r.n.tolist(), r.s.tolist())
+        ent = np.minimum(p1[:, lab["entailment"]], p2[:, lab["entailment"]])
+        con = np.maximum(p1[:, lab["contradiction"]], p2[:, lab["contradiction"]])
+        o, key = r.ortho.to_numpy(bool), r.key.to_numpy(bool)
+        df.loc[m, f"qn_{col}"] = r.n
+        df.loc[m, f"qn_{col}_ortho"] = o
+        df.loc[m, f"qn_{col}_key"] = key
+        df.loc[m, f"qn_{col}_ent"] = ent
+        df.loc[m, f"qn_{col}_ok"] = np.where(o, key, key & (ent >= 0.5))
+        df.loc[m, f"qn_{col}_ok_strict"] = np.where(o, r.key_strict.to_numpy(bool), key & (ent >= 0.5))
+        df.loc[m, f"qn_{col}_ok_lenient"] = np.where(o, key, key & (con < 0.5))
+        o3, k3 = r.ortho3.to_numpy(bool), r.key3.to_numpy(bool)
+        df.loc[m, f"qn_{col}_ortho3"] = o3
+        df.loc[m, f"qn_{col}_ok3"] = np.where(o3, k3, k3 & (ent >= 0.5))
+    free(net)
+    save(df)
+
+
+def report_norm() -> None:
+    df = base()
+    df["transfers"] = df.transfers.astype(bool)
+    ok = df[df.img_seed_top1.astype(bool)].copy()          # image oracle right on the seed
+    img = ok.img_fail_top1.astype(bool)
+    for v in ("ok", "ok_strict", "ok_lenient", "ok3"):
+        ok[f"valid_{v}"] = img & ok[f"qn_fail_{v}"].astype(bool)
+    pct = lambda x: f"{100 * x.astype(float).mean():.0f}" if len(x) else "--"
+    rows = []
+    for t in TASKS:
+        for s in SUTS:
+            g = ok[(ok.task == t) & (ok.sut == s)]
+            o = g.qn_fail_ortho.astype(bool)
+            rows.append(dict(task=t, sut=s, ortho=pct(o), q_ortho=pct(g[o].qn_fail_ok),
+                             q_ortho_strict=pct(g[o].qn_fail_ok_strict), q_rewr=pct(g[~o].qn_fail_ok),
+                             q_rewr_len=pct(g[~o].qn_fail_ok_lenient), valid=pct(g.valid_ok),
+                             valid_strict=pct(g.valid_ok_strict), valid_len=pct(g.valid_ok_lenient),
+                             valid_tr=pct(g[g.transfers].valid_ok), valid_notr=pct(g[~g.transfers].valid_ok),
+                             ortho3=pct(g.qn_fail_ortho3), valid3=pct(g.valid_ok3), valid3_tr=pct(g[g.transfers].valid_ok3),
+                             valid3_notr=pct(g[~g.transfers].valid_ok3)))
+    print(pd.DataFrame(rows).to_string(index=False))
+    cols = ["qn_fail_ortho", "valid_ok", "valid_ok_strict", "valid_ok_lenient", "qn_fail_ortho3", "valid_ok3"]
+    for by in (["task", "cls"], ["task", "transfers"]):
+        print(ok.groupby(by)[cols].agg(lambda x: round(100 * x.astype(float).mean())).to_string())
+
+
 if __name__ == "__main__":
-    {"image": image, "pope": pope, "question": question, "report": report}[sys.argv[1]]()
+    {"image": image, "pope": pope, "question": question, "report": report, "question_norm": question_norm,
+     "report_norm": report_norm}[sys.argv[1]]()
