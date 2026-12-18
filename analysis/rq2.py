@@ -206,7 +206,7 @@ def parts_figure(df: pd.DataFrame):
         l, rr = axes[3 * r].get_position(), axes[3 * r + 2].get_position()
         fig.text((l.x0 + rr.x1) / 2, l.y1 + 0.09, r"\textbf{" + TASK_NAME[t] + "}", ha="center", va="bottom", fontsize=8)
     l, rr = axes[0].get_position(), axes[-1].get_position()
-    fig.text(l.x0, l.y0 - 0.12, r"image part alone \quad (both axes: confidence in the wrong answer; 0.5 = boundary)",
+    fig.text(l.x0, l.y0 - 0.12, r"image part alone",
              ha="left", va="top", fontsize=7)
     fig.legend([plt.Line2D([], [], marker="o", ls="", color=CLS_COLOR[k], ms=4) for k in CLS], [CLS_NAME[k] for k in CLS],
                loc="upper right", ncol=3, fontsize=7, frameon=False, bbox_to_anchor=(rr.x1 + 0.01, l.y0 - 0.085),
