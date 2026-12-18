@@ -6,7 +6,7 @@ MMBA tests a vision-language model (VLM) by searching for the inputs at which it
 
 ## Install
 
-Python 3.12 and a CUDA GPU for the model runs; every analysis script runs on the CPU.
+Python 3.12 and one CUDA GPU for the model runs; every analysis script runs on the CPU.
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
