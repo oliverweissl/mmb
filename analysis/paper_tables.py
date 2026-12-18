@@ -81,7 +81,7 @@ def rq3_figure(out: Path) -> None:
     d = d.assign(seg_act=v & s, seg_flaky=v & ~s, seg_invalid=~v & s, seg_none=~v & ~s)
     SEG = [("seg_act", "actionable", ts.INK, None), ("seg_flaky", "valid, flaky", ts.MID, None),
            ("seg_invalid", "stable, invalid", "white", "////"), ("seg_none", "invalid, flaky", "white", None)]
-    fig, axes = plt.subplots(1, 2, figsize=(5.6, 2.1), sharey=False, gridspec_kw=dict(wspace=0.62))
+    fig, axes = plt.subplots(1, 2, figsize=(5.4, 2.1), sharey=False, gridspec_kw=dict(wspace=0.45))
     for ax, t in zip(axes, TASKS):
         rows, labels, groups = [], [], []
         for c in CLS:
@@ -110,10 +110,9 @@ def rq3_figure(out: Path) -> None:
                 ax.add_patch(plt.Rectangle((0, yi - 0.39), 100, 0.78, fc="white", ec=ts.INK, lw=0.4))
                 ax.plot([0, 100], [yi - 0.39, yi + 0.39], color=ts.MID, lw=0.6)
                 ax.plot([0, 100], [yi + 0.39, yi - 0.39], color=ts.MID, lw=0.6)
-                ax.text(101.5, yi, "--", va="center", ha="left", fontsize=6.5, color=ts.INK)
-            else:
-                lab = f"{r[0]:.0f}" + (f" (n={n})" if n < MIN_N else "")
-                ax.text(101.5, yi, lab, va="center", ha="left", fontsize=6.5, color=ts.INK)
+            else:                                              # actionable share, right next to the black segment
+                ax.text(r[0] + 1.2, yi, f"{r[0]:.0f}", va="center", ha="left", fontsize=6, color=ts.INK,
+                        bbox=dict(boxstyle="square,pad=0.12", fc="white", ec="none"))
         ax.set_yticks(y, labels, fontsize=6.5)
         for c in dict.fromkeys(groups):   # group heading above the first bar of each class
             top = max(yi for yi, g in zip(y, groups) if g == c)
