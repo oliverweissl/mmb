@@ -110,9 +110,8 @@ def rq3_figure(out: Path) -> None:
                 ax.add_patch(plt.Rectangle((0, yi - 0.39), 100, 0.78, fc="white", ec=ts.INK, lw=0.4))
                 ax.plot([0, 100], [yi - 0.39, yi + 0.39], color=ts.MID, lw=0.6)
                 ax.plot([0, 100], [yi + 0.39, yi - 0.39], color=ts.MID, lw=0.6)
-            else:                                              # actionable share, right next to the black segment
-                ax.text(r[0] + 1.2, yi, f"{r[0]:.0f}", va="center", ha="left", fontsize=6, color=ts.INK,
-                        bbox=dict(boxstyle="square,pad=0.12", fc="white", ec="none"))
+            else:                                              # actionable share, right of the bar, no background
+                ax.text(101.5, yi, f"{r[0]:.0f}", va="center", ha="left", fontsize=6.5, color=ts.INK)
         ax.set_yticks(y, labels, fontsize=6.5)
         for c in dict.fromkeys(groups):   # group heading above the first bar of each class
             top = max(yi for yi, g in zip(y, groups) if g == c)
