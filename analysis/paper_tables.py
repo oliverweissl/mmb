@@ -33,6 +33,8 @@ def rq1_tex() -> str:
     B = pd.read_csv(A / "boundary.csv")
     E = pd.read_csv(A / "efficiency.csv")
     D = B.merge(E[["task", "sut", "first_failure_eval", "runtime_s"]], on=["task", "sut"])
+    G = pd.read_csv(A / "generation.csv").groupby(["task", "source"]).agree_fail.mean().rename("gen_agree").reset_index()
+    D = D.merge(G.rename(columns={"source": "sut"}), on=["task", "sut"])   # greedy generated answer == scored answer
     # column: (value fn, format, direction +1 higher better / -1 lower better / 0 none)
     cols = [
         (lambda r: 100 * r.asr, "{:.0f}", +1),
@@ -45,12 +47,13 @@ def rq1_tex() -> str:
         (lambda r: r.chrf_seed, "{:.2f}", +1),
         (lambda r: r.lev_seed, "{:.0f}", -1),
         (lambda r: r.g_on, "{:.2f}", -1),
+        (lambda r: 100 * r.gen_agree, "{:.0f}", +1),
     ]
     L = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}cl" + "r" * len(cols) + r"@{}}", r"\toprule",
-         r" & & \multicolumn{4}{c}{Failure rate (\%)} & \multicolumn{2}{c}{Cost} & \multicolumn{3}{c}{Closeness to seed} & Boundary\\",
-         r"\cmidrule(lr){3-6}\cmidrule(lr){7-8}\cmidrule(lr){9-11}\cmidrule(l){12-12}",
+         r" & & \multicolumn{4}{c}{Failure rate (\%)} & \multicolumn{2}{c}{Cost} & \multicolumn{3}{c}{Closeness to seed} & Boundary & Gen.\\",
+         r"\cmidrule(lr){3-6}\cmidrule(lr){7-8}\cmidrule(lr){9-11}\cmidrule(lr){12-12}\cmidrule(l){13-13}",
          r"Model & Task & all$\uparrow$ & image & text & joint & calls$\downarrow$ & min$\downarrow$ & "
-         r"MS-SSIM$\uparrow$ & chrF++$\uparrow$ & chars$\downarrow$ & $|g(x^-)|\downarrow$\\", r"\midrule"]
+         r"MS-SSIM$\uparrow$ & chrF++$\uparrow$ & chars$\downarrow$ & $|g(x^-)|\downarrow$ & agree$\uparrow$\\", r"\midrule"]
     best = {}
     for t in TASKS:   # bold: best value per column within a task (comparison group = the three models on one task)
         sub = D[D.task == t]
