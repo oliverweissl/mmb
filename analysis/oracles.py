@@ -81,6 +81,17 @@ def img_inputs(df: pd.DataFrame, i, cols) -> list[tuple[str, object]]:
     return [(c, files[c]) for c in cols]
 
 
+def prep_cols(df: pd.DataFrame, cols) -> None:
+    """Verdict columns of the judged inputs as object (top1/top5 get booleans, NaN where not judged) and float (p).
+    A column read back from oracles.csv while still all-NaN is float64, and pandas 3 refuses to put a bool into it."""
+    for c in cols:
+        for k in ("top1", "top5"):
+            n = f"img_{c}_{k}"
+            df[n] = df[n].astype(object) if n in df else pd.Series(np.nan, index=df.index, dtype=object)
+        if f"img_{c}_p" not in df:
+            df[f"img_{c}_p"] = np.nan
+
+
 def image(cols=("seed", "fail", "wit")) -> None:
     import torchvision.models as tvm
     df = base()
@@ -101,6 +112,7 @@ def image(cols=("seed", "fail", "wit")) -> None:
         top5 = [fine2cat.get(int(i)) for i in p.topk(5).indices]
         return names[int(agg.argmax())] == truth, truth in top5, float(agg[names.index(truth)])
 
+    prep_cols(df, cols)
     m = df.task == "imagenet"
     for i in df.index[m]:
         run, t = Path(df.at[i, "run"]), df.at[i, "truth"]
@@ -155,6 +167,7 @@ def pope(cols=("seed", "fail", "wit")) -> None:
     (OUT / "oracles_pope_calibration.json").write_text(json.dumps(calib, indent=1))
     print(calib)
 
+    prep_cols(df, cols)
     m = df.task == "pope"
     for i in df.index[m]:
         run, t = Path(df.at[i, "run"]), df.at[i, "truth"]

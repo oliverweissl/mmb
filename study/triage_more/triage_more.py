@@ -174,9 +174,7 @@ def oracles(which: str) -> None:
     deep = t[_b(t.reached)].set_index("run")
     o["img_deep"] = o.run.map(deep.img_deep)
     o["q_deep"] = o.run.map(deep.q_deep_render)
-    for c in ("top1", "top5", "p"):                # pre-create: oracles.py assigns several new columns per row
-        if f"img_deep_{c}" not in o:
-            o[f"img_deep_{c}"] = np.nan
+    O.prep_cols(o, ("deep",))                      # bool verdicts need object columns (pandas 3)
     O.save(o)
     {"image": lambda: O.image(cols=("deep",)), "pope": lambda: O.pope(cols=("deep",)),
      "question": lambda: O.question_norm(cols=("deep",))}[which]()
