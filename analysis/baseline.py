@@ -41,6 +41,7 @@ from rq1 import SUTS, TASKS, ImageMetrics, run_row, stage2_class, wilson  # noqa
 CLASSES = ("image", "text", "redundant", "joint", "unconfirmed")
 WITHIN = (250, 500, 1500)
 ARMS = ("mmba", "random")
+MEASURES = ("first_failure_eval", "msssim_recon", "chrf_seed", "g_on", "g_off", "evals")
 
 
 def _finished(run: Path) -> bool:
@@ -70,6 +71,9 @@ def collect(root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         cache.parent.mkdir(parents=True, exist_ok=True)
         old.to_csv(cache, index=False)
     df = old[old.run.isin(runs)].copy()
+    for c in MEASURES:                             # run_row fills these only for runs with a failure
+        if c not in df:
+            df[c] = np.nan
     df["found"] = df.found.astype(str).str.lower().eq("true")
     df["seed_idx"] = df.run.map(lambda r: int(Path(r).name.split("_seed_")[1].split("_")[0]))
     df["ts"] = df.run.map(lambda r: int(Path(r).name.rsplit("_", 1)[1]))
@@ -147,7 +151,7 @@ def summary(df: pd.DataFrame) -> str:
         out.append(head)
         if not r["n_paired"]:
             continue
-        out.append(f"   McNemar b={r['b']} (mmba only) c={r['c']} (random only) p={r['p_mcnemar']:.3g} "
+        out.append(f"   McNemar b={int(r['b'])} (mmba only) c={int(r['c'])} (random only) p={r['p_mcnemar']:.3g} "
                    f"p_holm={r['p_holm']:.3g}")
         for a in ARMS:
             cls = " ".join(f"{cl[:4]} {f(r[f'cls_{cl}_{a}'])}" for cl in CLASSES)
