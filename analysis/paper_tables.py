@@ -81,7 +81,7 @@ def rq3_figure(out: Path) -> None:
     d = d.assign(seg_act=v & s, seg_flaky=v & ~s, seg_invalid=~v & s, seg_none=~v & ~s)
     SEG = [("seg_act", "actionable", ts.INK, None), ("seg_flaky", "valid, flaky", ts.MID, None),
            ("seg_invalid", "stable, invalid", "white", "////"), ("seg_none", "invalid, flaky", "white", None)]
-    fig, axes = plt.subplots(1, 2, figsize=(5.4, 2.1), sharey=False, gridspec_kw=dict(wspace=0.85))
+    fig, axes = plt.subplots(1, 2, figsize=(5.4, 2.1), sharey=False, gridspec_kw=dict(wspace=0.45))
     for ax, t in zip(axes, TASKS):
         rows, labels, groups = [], [], []
         for c in CLS:
@@ -96,7 +96,7 @@ def rq3_figure(out: Path) -> None:
         off, prev = 0.0, None
         for i, c in enumerate(groups):
             if prev is not None and c != prev:
-                off += 0.6
+                off += 1.0
             y[i] = -(i + off); prev = c
         left = np.zeros(len(rows))
         for j, (k, name, fc, hatch) in enumerate(SEG):
@@ -107,10 +107,10 @@ def rq3_figure(out: Path) -> None:
         for yi, r in zip(y, rows):
             ax.text(101.5, yi, f"{r[0]:.0f}", va="center", ha="left", fontsize=6.5, color=ts.INK)
         ax.set_yticks(y, labels, fontsize=6.5)
-        for c in dict.fromkeys(groups):
-            ys = [yi for yi, g in zip(y, groups) if g == c]
-            ax.annotate(CLS_NAME[c], xy=(-0.74, np.mean(ys)), xycoords=("axes fraction", "data"), rotation=90,
-                        ha="center", va="center", fontsize=7, color=ts.CLASS[c])
+        for c in dict.fromkeys(groups):   # group heading above the first bar of each class
+            top = max(yi for yi, g in zip(y, groups) if g == c)
+            ax.text(0, top + 0.62, CLS_NAME[c], ha="left", va="bottom", fontsize=6.5, color=ts.CLASS[c])
+        ax.set_ylim(min(y) - 0.6, max(y) + 1.25)
         ax.set_xlim(0, 100); ax.set_xticks([0, 50, 100]); ax.set_xlabel(r"share of failures (\%)")
         ax.set_title(TASK_NAME[t], fontsize=8, pad=3)
         ax.tick_params(axis="y", length=0); ax.spines["left"].set_visible(False)
