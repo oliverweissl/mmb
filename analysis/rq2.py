@@ -184,33 +184,33 @@ def confidence(g):
 
 def parts_figure(df: pd.DataFrame):
     """Confidence in the wrong answer with the image part alone (x) and the question part alone (y); beyond 0.5 the part
-    alone flips the answer."""
-    fig, axes = plt.subplots(2, 3, figsize=(7.0, 4.4), sharex=True, sharey=True)
+    alone flips the answer. One row of six panels: ImageNet (three models), then POPE (three models)."""
+    fig, axes = plt.subplots(1, 6, figsize=(7.0, 1.75), sharex=True, sharey=True, gridspec_kw=dict(wspace=0.22))
     for r, t in enumerate(TASKS):
         for c, s in enumerate(SUTS):
-            ax, g = axes[r, c], _cells(df, t, s)
+            ax, g = axes[3 * r + c], _cells(df, t, s)
             ax.axvspan(0.5, 1, color=REGION, lw=0); ax.axhspan(0.5, 1, color=REGION, lw=0)
-            ax.axvline(0.5, color=MID, lw=0.7, ls="--"); ax.axhline(0.5, color=MID, lw=0.7, ls="--")
+            ax.axvline(0.5, color=MID, lw=0.6, ls="--"); ax.axhline(0.5, color=MID, lw=0.6, ls="--")
             for k in CLS:
                 h = g[g.cls == k]
-                ax.scatter(confidence(h.g0 * (1 - h.rm_img)), confidence(h.g0 * (1 - h.rm_txt)), s=9, lw=0, alpha=0.75,
+                ax.scatter(confidence(h.g0 * (1 - h.rm_img)), confidence(h.g0 * (1 - h.rm_txt)), s=4, lw=0, alpha=0.75,
                            color=CLS_COLOR[k], label=CLS_NAME[k])
             ax.set_xlim(0, 1); ax.set_ylim(0, 1)
-            ax.set_xticks([0, 0.25, 0.5, 0.75, 1]); ax.set_yticks([0, 0.25, 0.5, 0.75, 1])
+            ax.set_xticks([0, 0.5, 1], ["0", ".5", "1"]); ax.set_yticks([0, 0.5, 1], ["0", ".5", "1"])
+            ax.tick_params(labelsize=6, length=2)
             ax.set_box_aspect(1)
-            if r == 0:
-                ax.set_title(SUT_NAME[s], fontsize=9)
-            if c == 0:
-                ax.set_ylabel(r"\textbf{" + TASK_NAME[t] + "}\n" + r"question part alone", fontsize=8)
-            if r == 1:
-                ax.set_xlabel(r"image part alone", fontsize=8)
-    axes[0, 0].text(0.97, 0.03, "image alone\nflips", fontsize=6.5, color=MID, ha="right", va="bottom")
-    axes[0, 0].text(0.03, 0.97, "question alone flips", fontsize=6.5, color=MID, ha="left", va="top")
-    fig.legend([plt.Line2D([], [], marker="o", ls="", color=CLS_COLOR[k], ms=5) for k in CLS], [CLS_NAME[k] for k in CLS],
-               loc="upper center", ncol=3, fontsize=8, frameon=False, bbox_to_anchor=(0.5, 1.03))
-    fig.tight_layout(rect=(0, 0.035, 1, 1))
-    fig.text(0.5, 0.012, r"both axes: confidence in the wrong answer \quad (0: true answer, \ 0.5: boundary, \ 1: wrong answer)",
-             ha="center", va="bottom", fontsize=8)
+            ax.set_title(SUT_NAME[s], fontsize=7, pad=2)
+    axes[0].set_ylabel("question part alone", fontsize=7)
+    fig.canvas.draw()
+    for r, t in enumerate(TASKS):                               # task label centred over its three panels
+        l, rr = axes[3 * r].get_position(), axes[3 * r + 2].get_position()
+        fig.text((l.x0 + rr.x1) / 2, l.y1 + 0.09, r"\textbf{" + TASK_NAME[t] + "}", ha="center", va="bottom", fontsize=8)
+    l, rr = axes[0].get_position(), axes[-1].get_position()
+    fig.text(l.x0, l.y0 - 0.12, r"image part alone \quad (both axes: confidence in the wrong answer; 0.5 = boundary)",
+             ha="left", va="top", fontsize=7)
+    fig.legend([plt.Line2D([], [], marker="o", ls="", color=CLS_COLOR[k], ms=4) for k in CLS], [CLS_NAME[k] for k in CLS],
+               loc="upper right", ncol=3, fontsize=7, frameon=False, bbox_to_anchor=(rr.x1 + 0.01, l.y0 - 0.085),
+               handletextpad=0.2, columnspacing=0.8)
     return fig
 
 
