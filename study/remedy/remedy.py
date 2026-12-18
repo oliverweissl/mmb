@@ -3,6 +3,9 @@ failure? Every confirmed RQ1 failure is re-scored on its SOURCE model only, with
   - text fix: a dictionary spelling corrector (below), applied to the question;
   - image fix: 3x3 median filter (feature squeezing, Xu et al., NDSS 2018), PIL ImageFilter.MedianFilter(3);
   - both fixes together; and no fix (reproduction of the failure / seed);
+  - controls for "any small change repairs a knife-edge failure": image_noise (Gaussian pixel noise, sigma 2/255,
+    np.random.default_rng(0), clipped), image_shift (roll 1 px right and 1 px down, edges wrap), text_ctrl (final '?'
+    -> ' ?', else a trailing space: meaning-neutral, repairs no typo);
 each on the failing input (stage1_on.png + failing question) and on the seed (anchor_recon.png + seed question: does
 the fix keep clean inputs correct?). ok_fail_* = repaired (answer equals the truth again), ok_seed_* = retained.
 
@@ -22,13 +25,16 @@ Text corrector (pure Python, never looks at the seed question: a remedy, not an 
      counts are not available offline), ties alphabetically. Case and surrounding punctuation are kept.
 
   PYTHONPATH=. python study/remedy/remedy.py --check   # CPU: corrector diagnostics on all failing questions
-  PYTHONPATH=. python study/remedy/remedy.py           # GPU: runs/RQ1/analysis/remedy.csv (resumable per source)
+  PYTHONPATH=. python study/remedy/remedy.py --source qwen   # GPU, one source per process; completes remedy.csv
+                                                             # (only missing run x fix x input cells are scored)
+  PYTHONPATH=. python study/remedy/remedy.py --summary       # repair / retention % per task x source x class
 """
 from __future__ import annotations
 
 import gc
 import glob
 import json
+import os
 import re
 import string
 import sys
@@ -46,6 +52,14 @@ from rq1 import OUT, SUTS  # noqa: E402
 from transfer import failures, margin, ministral_dates, model_id  # noqa: E402
 
 CSV = OUT / "remedy.csv"
+BAD_CPUS = {6, 7}   # physical core 12 of this workstation's i9-13900KF segfaults processes (hardware); never run there
+
+
+def avoid_bad_cpus() -> None:
+    """Pin this process (and the threads/children it starts) off BAD_CPUS; same as launching with taskset -c 0-5,8-31."""
+    ok = os.sched_getaffinity(0) - BAD_CPUS
+    if ok:
+        os.sched_setaffinity(0, ok)
 DICT = Path("/usr/share/dict/american-english")
 GPT2_VOCAB = "~/.cache/huggingface/hub/models--gpt2-large/snapshots/*/vocab.json"
 BPE_SPACE = chr(0x120)   # GPT-2's marker of a leading space
@@ -220,49 +234,107 @@ def check() -> None:
 
 # ---------------------------------------------------------------- GPU scoring
 
-def main() -> None:
+def image_noise(img: Image.Image) -> Image.Image:
+    """Control: Gaussian pixel noise, sigma 2/255, fixed seed (the same noise for every image of a size), clipped."""
+    a = np.asarray(img, dtype=np.float64)
+    a = a + np.random.default_rng(0).normal(0.0, 2.0, a.shape)
+    return Image.fromarray(np.clip(np.rint(a), 0, 255).astype(np.uint8))
+
+
+def image_shift(img: Image.Image) -> Image.Image:
+    """Control: roll by 1 pixel right and 1 down (edges wrap)."""
+    return Image.fromarray(np.roll(np.asarray(img), (1, 1), axis=(0, 1)))
+
+
+def text_ctrl(q: str) -> str:
+    """Control: a meaning-neutral edit that repairs nothing: the final '?' becomes ' ?'; without '?', a trailing space."""
+    i = q.rfind("?")
+    return q[:i] + " ?" + q[i + 1:] if i >= 0 else q + " "
+
+
+# fix -> (image transform, question transform); identity for the part a fix leaves alone
+FIXES = {
+    "none": (None, None), "text": (None, correct), "image": (median, None), "both": (median, correct),
+    "image_noise": (image_noise, None), "image_shift": (image_shift, None), "text_ctrl": (None, text_ctrl),
+}
+INPUTS = (("fail", "stage1_on.png", "q"), ("seed", "anchor_recon.png", "q0"))
+
+
+def _missing(row: dict, inp: str, fix: str) -> bool:
+    v = row.get(f"ok_{inp}_{fix}")
+    return v is None or (isinstance(v, float) and np.isnan(v))
+
+
+def main(sources: list[str]) -> None:
+    """Score every failure of each source model on that model; rows already in remedy.csv are completed (only the
+    missing fix x input cells are scored), so adding a fix re-scores nothing else. Run one source per process
+    (--source) when loading a second model in one process is unstable."""
     import torch
     from mmb.sut.scorer import create_scorer
     F = failures()
     dates = ministral_dates()
-    done = pd.read_csv(CSV) if CSV.exists() else pd.DataFrame(columns=["source"])
-    for src in SUTS:
-        if src in set(done.source):
-            continue
-        scorer = create_scorer(model_id=model_id(src), device="cuda")
-        rows = []
+    done = pd.read_csv(CSV) if CSV.exists() else pd.DataFrame(columns=["run"])
+    old = {r["run"]: r for r in done.to_dict("records")}
+    for src in sources:
         mine = [f for f in F if f["source"] == src]
-        for i, f in enumerate(mine):
+        todo = [f for f in mine if any(_missing(old.get(f["run"], {}), i, x) for i, _, _ in INPUTS for x in FIXES)]
+        if not todo:
+            print(src, "complete"); continue
+        scorer = create_scorer(model_id=model_id(src), device="cuda")
+        for k, f in enumerate(todo):
             run, cats = Path(f["run"]), tuple(f["cats"])
             t = cats.index(f["truth"])
             suffix = f["suffix"].format(categories=", ".join(cats))
             if src == "ministral":
                 scorer.date = dates[(f["task"], f["item"])]
-            r = dict(run=f["run"], task=f["task"], source=src, cls=f["cls"], truth=f["truth"])
-            for inp, img_name, q in (("fail", "stage1_on.png", f["q"]), ("seed", "anchor_recon.png", f["q0"])):
-                img = Image.open(run / img_name).convert("RGB")
+            r = dict(old.get(f["run"], {}), run=f["run"], task=f["task"], source=src, cls=f["cls"], truth=f["truth"])
+            for inp, img_name, qkey in INPUTS:
+                img, q = Image.open(run / img_name).convert("RGB"), f[qkey]
                 qc = correct(q)
-                r[f"q_{inp}"], r[f"q_{inp}_fixed"], r[f"q_{inp}_changed"] = q, qc, qc != q
-                for fix, (im, qq) in (("none", (img, q)), ("text", (img, qc)), ("image", (median(img), q)),
-                                      ("both", (median(img), qc))):
+                r.update({f"q_{inp}": q, f"q_{inp}_fixed": qc, f"q_{inp}_changed": qc != q, f"q_{inp}_ctrl": text_ctrl(q)})
+                for fix, (fi, fq) in FIXES.items():
+                    if not _missing(r, inp, fix):
+                        continue
+                    im, qq = (fi(img) if fi else img), (fq(q) if fq else q)
                     with torch.no_grad():
                         lp = scorer.score_categories_sum_tensor(im, qq + suffix, cats)
                     lp = np.asarray(lp.float().cpu()).ravel()
                     r[f"g_{inp}_{fix}"] = margin(lp, t)
                     r[f"ans_{inp}_{fix}"] = cats[int(np.argmax(lp))]
                     r[f"ok_{inp}_{fix}"] = r[f"ans_{inp}_{fix}"] == f["truth"]
-            rows.append(r)
-            if i % 50 == 0:
-                print(src, i, len(mine), flush=True)
-        done = pd.concat([done, pd.DataFrame(rows)], ignore_index=True)
-        done.to_csv(CSV, index=False)
+            old[f["run"]] = r
+            if k % 50 == 0:
+                print(src, k, len(todo), flush=True)
+            if k % 200 == 199:
+                _save(old)
+        _save(old)
         del scorer; gc.collect(); torch.cuda.empty_cache()
-    print("done", len(done))
+    summary()
+
+
+def _save(rows: dict) -> None:
+    tmp = CSV.with_suffix(".tmp")
+    pd.DataFrame(list(rows.values())).to_csv(tmp, index=False)
+    tmp.replace(CSV)
+
+
+def summary() -> None:
+    done = pd.read_csv(CSV)
     as_bool = lambda s: s.astype(str).eq("True")
     rep = done[~as_bool(done.ok_fail_none)]      # failures that reproduce on the source model
-    cols = [f"ok_{i}_{x}" for i in ("fail", "seed") for x in ("text", "image", "both")]
-    print(rep.groupby(["task", "source", "cls"])[cols].agg(lambda s: 100 * as_bool(s).mean()).round(1).to_string())
+    cols = [c for i in ("fail", "seed") for x in FIXES if x != "none" and (c := f"ok_{i}_{x}") in done]
+    pd.set_option("display.width", 250); pd.set_option("display.max_columns", 30)
+    print(rep.groupby(["task", "source", "cls"])[cols].agg(lambda s: 100 * as_bool(s[s.notna()]).mean()).round(1).to_string())
 
 
 if __name__ == "__main__":
-    check() if "--check" in sys.argv else main()
+    avoid_bad_cpus()
+    if "--check" in sys.argv:
+        check()
+    elif "--summary" in sys.argv:
+        summary()
+    else:
+        src = sys.argv[sys.argv.index("--source") + 1] if "--source" in sys.argv else None
+        if src is not None and src not in SUTS:
+            raise SystemExit(f"--source must be one of {SUTS}")
+        main([src] if src else list(SUTS))
