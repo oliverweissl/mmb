@@ -81,15 +81,15 @@ def rq3_figure(out: Path) -> None:
     d = d.assign(seg_act=v & s, seg_flaky=v & ~s, seg_invalid=~v & s, seg_none=~v & ~s)
     SEG = [("seg_act", "actionable", ts.INK, None), ("seg_flaky", "valid, flaky", ts.MID, None),
            ("seg_invalid", "stable, invalid", "white", "////"), ("seg_none", "invalid, flaky", "white", None)]
-    fig, axes = plt.subplots(1, 2, figsize=(5.4, 2.1), sharey=False, gridspec_kw=dict(wspace=0.45))
+    fig, axes = plt.subplots(1, 2, figsize=(5.6, 2.1), sharey=False, gridspec_kw=dict(wspace=0.62))
     for ax, t in zip(axes, TASKS):
         rows, labels, groups = [], [], []
         for c in CLS:
             for s_ in SUTS:
                 g = d[(d.task == t) & (d.cls == c) & (d.sut == s_)]
-                if len(g) < MIN_N:
-                    continue
-                rows.append([100 * g[k].mean() for k, *_ in SEG])
+                if not len(d[(d.task == t) & (d.cls == c)]):
+                    continue                                   # class never occurs on this task
+                rows.append([100 * g[k].mean() if len(g) else 0.0 for k, *_ in SEG] + [len(g)])
                 labels.append(SUT_NAME[s_]); groups.append(c)
         y = np.arange(len(rows))[::-1].astype(float)
         # gap between class groups
@@ -105,7 +105,15 @@ def rq3_figure(out: Path) -> None:
                     label=name if t == TASKS[0] else None)
             left += w
         for yi, r in zip(y, rows):
-            ax.text(101.5, yi, f"{r[0]:.0f}", va="center", ha="left", fontsize=6.5, color=ts.INK)
+            n = r[-1]
+            if n == 0:                                         # no failure of this class: empty bar, crossed out
+                ax.add_patch(plt.Rectangle((0, yi - 0.39), 100, 0.78, fc="white", ec=ts.INK, lw=0.4))
+                ax.plot([0, 100], [yi - 0.39, yi + 0.39], color=ts.MID, lw=0.6)
+                ax.plot([0, 100], [yi + 0.39, yi - 0.39], color=ts.MID, lw=0.6)
+                ax.text(101.5, yi, "--", va="center", ha="left", fontsize=6.5, color=ts.INK)
+            else:
+                lab = f"{r[0]:.0f}" + (f" (n={n})" if n < MIN_N else "")
+                ax.text(101.5, yi, lab, va="center", ha="left", fontsize=6.5, color=ts.INK)
         ax.set_yticks(y, labels, fontsize=6.5)
         for c in dict.fromkeys(groups):   # group heading above the first bar of each class
             top = max(yi for yi, g in zip(y, groups) if g == c)
