@@ -155,7 +155,7 @@ def _box(v: pd.Series) -> tuple[float, float, float, float, float]:
 def _panel(ax, d: pd.DataFrame, ylabel: str, title: str, sel: float | None = None, colour: str = INK):
     """Per tested weight a box-plot cross centred at the medians: thick bars = interquartile range of eff
     (horizontal) and of realism (vertical), thin lines = whiskers (1.5 IQR)."""
-    handles = []
+    handles, labels = [], []
     for w, g in sorted(d.groupby("weight"), key=lambda t: t[1].step.iloc[0]):
         on = sel is not None and w == sel   # the weight of the selected pair in colour, the others in grey
         c, a, z = (colour, 1.0, 5) if on else (MID, 0.45, 2)
@@ -165,8 +165,7 @@ def _panel(ax, d: pd.DataFrame, ylabel: str, title: str, sel: float | None = Non
         ax.plot([xm, xm], [yl, yh], color=c, lw=0.9, alpha=a, solid_capstyle="butt", zorder=z)
         ax.plot([x1, x3], [ym, ym], color=c, lw=3.2, alpha=a, solid_capstyle="butt", zorder=z)
         ax.plot([xm, xm], [y1, y3], color=c, lw=3.2, alpha=a, solid_capstyle="butt", zorder=z)
-        ax.annotate(f"{w:g}", (xm, ym), xytext=(3, 2), textcoords="offset points", fontsize=6.5 if on else 5.5,
-                    color=c if on else MID, zorder=z + 1, fontweight="bold" if on else "normal")
+        labels.append((not on, w, xm, ym, c, z))
         for x, y in ((xl, ym), (xh, ym)):
             ax.plot([x, x], [y - 0.006, y + 0.006], color=c, lw=0.9, alpha=a, zorder=z)
         for x, y in ((xm, yl), (xm, yh)):
@@ -174,6 +173,17 @@ def _panel(ax, d: pd.DataFrame, ylabel: str, title: str, sel: float | None = Non
     ax.axvline(0.5, ls="--", color=MID, lw=0.7)
     ax.set_xlim(0, 1)
     ax.set_ylim(max(0.0, d.real.min() - .03), 1.0)
+    # weight labels without overlap: the selected weight first, then every other weight whose label would not touch
+    # an already placed one (in axes fractions); unlabelled crosses stay grey
+    y0, y1_ = ax.get_ylim()
+    placed = []
+    for grey, w, xm, ym, c, z in sorted(labels, key=lambda t: t[0]):
+        fx, fy = xm, (ym - y0) / (y1_ - y0)
+        if any(abs(fx - px) < 0.12 and abs(fy - py) < 0.07 for px, py in placed):
+            continue
+        placed.append((fx, fy))
+        ax.annotate(f"{w:g}", (xm, ym), xytext=(3, 2), textcoords="offset points", fontsize=5.5 if grey else 6.5,
+                    color=MID if grey else c, zorder=z + 1, fontweight="normal" if grey else "bold")
     ax.set_xlabel(r"Effectiveness $\uparrow$")
     ax.set_ylabel(ylabel + r" $\uparrow$")
     ax.spines[["top", "right"]].set_visible(False)
