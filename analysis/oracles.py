@@ -72,7 +72,16 @@ def free(*models) -> None:
 
 # ---------------------------------------------------------------- (a) ImageNet
 
-def image() -> None:
+def img_inputs(df: pd.DataFrame, i, cols) -> list[tuple[str, object]]:
+    """(column, image file) pairs the image oracles judge for row i: the seed reconstruction, the failing input, the
+    isolated image witness, and (study/triage_more) the strengthened failing input img_deep (an absolute path, so that
+    run / f is that path). cols restricts the columns, e.g. ("deep",) to add only the deep verdicts."""
+    files = {"seed": "anchor_recon.png", "fail": "stage1_on.png", "wit": df.at[i, "img_wit"],
+             "deep": df.at[i, "img_deep"] if "img_deep" in df else None}
+    return [(c, files[c]) for c in cols]
+
+
+def image(cols=("seed", "fail", "wit")) -> None:
     import torchvision.models as tvm
     df = base()
     cats = json.loads(GEIRHOS.read_text())
@@ -95,7 +104,7 @@ def image() -> None:
     m = df.task == "imagenet"
     for i in df.index[m]:
         run, t = Path(df.at[i, "run"]), df.at[i, "truth"]
-        for col, f in (("seed", "anchor_recon.png"), ("fail", "stage1_on.png"), ("wit", df.at[i, "img_wit"])):
+        for col, f in img_inputs(df, i, cols):
             if isinstance(f, str):
                 df.loc[i, [f"img_{col}_top1", f"img_{col}_top5", f"img_{col}_p"]] = judge(run / f, t)
     free(net)
@@ -110,7 +119,7 @@ def pope_object(q: str) -> str:
     return m.group(1)
 
 
-def pope() -> None:
+def pope(cols=("seed", "fail", "wit")) -> None:
     from transformers import Owlv2ForObjectDetection, Owlv2Processor
     df = base()
     mid = "google/owlv2-base-patch16-ensemble"
@@ -150,7 +159,7 @@ def pope() -> None:
     for i in df.index[m]:
         run, t = Path(df.at[i, "run"]), df.at[i, "truth"]
         obj = pope_object(df.at[i, "q_seed"])
-        for col, f in (("seed", "anchor_recon.png"), ("fail", "stage1_on.png"), ("wit", df.at[i, "img_wit"])):
+        for col, f in img_inputs(df, i, cols):
             if isinstance(f, str):
                 sc = score(run / f, obj)
                 df.loc[i, f"img_{col}_p"] = sc
@@ -275,7 +284,7 @@ def normalise(q: str, seed_words: set[str], vocab: set[str], conf: dict) -> str:
     return " ".join(out)
 
 
-def question_norm() -> None:
+def question_norm(cols=("fail", "wit")) -> None:
     from rq2 import osa
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
     df = base()
@@ -292,7 +301,7 @@ def question_norm() -> None:
         return np.concatenate([net(**tok(a[k:k + 64], b[k:k + 64], return_tensors="pt", padding=True, truncation=True))
                                .logits.softmax(-1).float().numpy() for k in range(0, len(a), 64)])
 
-    for col in ("fail", "wit"):
+    for col in cols:
         m = df[f"q_{col}"].notna()
         rows = []
         for q0, q, prot in zip(df.loc[m, "q_seed"], df.loc[m, f"q_{col}"], df.loc[m, "protect"]):

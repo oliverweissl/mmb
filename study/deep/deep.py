@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import gc
+import json
 import sys
 from pathlib import Path
 
@@ -109,20 +110,9 @@ def deep_row(tester, f: dict, bp: dict) -> dict:
 
 def run(only: str, limit: int | None) -> None:
     import torch
-    import yaml
-    from run import load_config, _disable_hub_kernels, _build_tester
-    from mmb.core import CriterionCollection
-    from mmb.objectives.criteria import build_criteria
-    from mmb.pipeline.bootstrap import init_shared_components, prepare_pipeline_seeds
-    from mmb.pipeline.config import apply_modality, resolve_categories
-    from mmb.pipeline.imagenet import ImageNetCache
     from sensitivity import prepare
-    import json
 
     sut, task = only.split("__")
-    cfg_path = ROOT / "configs" / f"{only}.yaml"
-    if not cfg_path.exists():
-        raise SystemExit(f"no config {cfg_path}")
     shard = SHARDS / f"{only}.csv"
     rows = pd.read_csv(shard).to_dict("records") if shard.exists() else []
     seen = {r["run"] for r in rows}
@@ -131,6 +121,34 @@ def run(only: str, limit: int | None) -> None:
         todo = todo[:limit]
     if not todo:
         print(only, "complete", len(rows)); return
+    comp, seeds, tester = setup(only)
+    for i, f in enumerate(todo):
+        rp = Path(f["run"])
+        bp = json.loads((rp / "stage1_boundary_pair.json").read_text())
+        seed = run_seed(comp, seeds, rp)
+        with torch.no_grad():
+            prepare(tester, seed)
+            r = deep_row(tester, f, bp)
+        rows.append(r)
+        _save(rows, shard)
+        print(only, i + 1, len(todo), r["cls"], "k_deep", r["k_deep"], r["cls_deep"], "stable", r.get("stable_deep"),
+              flush=True)
+    del tester, comp, seeds; gc.collect(); torch.cuda.empty_cache()
+    print("done", only, len(rows))
+
+
+def setup(only: str):
+    """Model, manipulators, seeds and tester of one sut__task, built from the run config as in the study."""
+    import yaml
+    from run import load_config, _disable_hub_kernels, _build_tester
+    from mmb.core import CriterionCollection
+    from mmb.objectives.criteria import build_criteria
+    from mmb.pipeline.bootstrap import init_shared_components, prepare_pipeline_seeds
+    from mmb.pipeline.config import apply_modality, resolve_categories
+    from mmb.pipeline.imagenet import ImageNetCache
+    cfg_path = ROOT / "configs" / f"{only}.yaml"
+    if not cfg_path.exists():
+        raise SystemExit(f"no config {cfg_path}")
     exp = apply_modality(load_config(yaml.safe_load(cfg_path.read_text())))
     if "ministral" not in exp.sut.model_id.lower():
         _disable_hub_kernels()
@@ -141,24 +159,19 @@ def run(only: str, limit: int | None) -> None:
     tester = _build_tester(exp, comp.sut, comp.image_manip, comp.text_manip,
                            CriterionCollection(*[c() for c in build_criteria(
                                exp.modality, exp.optimizer.boundary_objective, exp.optimizer.proximity_only)]))
-    for i, f in enumerate(todo):
-        rp = Path(f["run"])
-        s = json.loads((rp / "stats.json").read_text())
-        bp = json.loads((rp / "stage1_boundary_pair.json").read_text())
-        seed = seeds[int(rp.name.split("_seed_")[1].split("_")[0])]
-        assert seed.metadata["item"] == s["seed_metadata"]["item"], (rp, seed.metadata["item"])
-        if sut == "ministral":                    # its chat template writes the date: score with the run's date
-            ts = int(rp.name.rsplit("_", 1)[1])
-            comp.sut.scorer.date = datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
-        with torch.no_grad():
-            prepare(tester, seed)
-            r = deep_row(tester, f, bp)
-        rows.append(r)
-        _save(rows, shard)
-        print(only, i + 1, len(todo), r["cls"], "k_deep", r["k_deep"], r["cls_deep"], "stable", r.get("stable_deep"),
-              flush=True)
-    del tester, comp, seeds; gc.collect(); torch.cuda.empty_cache()
-    print("done", only, len(rows))
+    return comp, seeds, tester
+
+
+def run_seed(comp, seeds, rp: Path):
+    """The seed of run rp (checked against its stats.json); for Ministral, set the scorer to the run's date (its chat
+    template writes the date into the system prompt)."""
+    s = json.loads((rp / "stats.json").read_text())
+    seed = seeds[int(rp.name.split("_seed_")[1].split("_")[0])]
+    assert seed.metadata["item"] == s["seed_metadata"]["item"], (rp, seed.metadata["item"])
+    if s["run_meta"]["sut"] == "ministral":
+        ts = int(rp.name.rsplit("_", 1)[1])
+        comp.sut.scorer.date = datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+    return seed
 
 
 def _b(s: pd.Series) -> pd.Series:
