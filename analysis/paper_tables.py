@@ -87,8 +87,8 @@ def rq3_figure(out: Path) -> None:
         for c in CLS:
             for s_ in SUTS:
                 g = d[(d.task == t) & (d.cls == c) & (d.sut == s_)]
-                if not len(d[(d.task == t) & (d.cls == c)]):
-                    continue                                   # class never occurs on this task
+                if not len(g):
+                    continue                                   # no failure of this class for this model: omit the bar
                 rows.append([100 * g[k].mean() if len(g) else 0.0 for k, *_ in SEG] + [len(g)])
                 labels.append(SUT_NAME[s_]); groups.append(c)
         y = np.arange(len(rows))[::-1].astype(float)
@@ -106,11 +106,7 @@ def rq3_figure(out: Path) -> None:
             left += w
         for yi, r in zip(y, rows):
             n = r[-1]
-            if n == 0:                                         # no failure of this class: empty bar, crossed out
-                ax.add_patch(plt.Rectangle((0, yi - 0.39), 100, 0.78, fc="white", ec=ts.INK, lw=0.4))
-                ax.plot([0, 100], [yi - 0.39, yi + 0.39], color=ts.MID, lw=0.6)
-                ax.plot([0, 100], [yi + 0.39, yi - 0.39], color=ts.MID, lw=0.6)
-            else:                                              # actionable share, right of the bar, no background
+            if n:                                              # actionable share, right of the bar, no background
                 ax.text(101.5, yi, f"{r[0]:.0f}", va="center", ha="left", fontsize=6.5, color=ts.INK)
         ax.set_yticks(y, labels, fontsize=6.5)
         for c in dict.fromkeys(groups):   # group heading above the first bar of each class
