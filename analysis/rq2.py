@@ -239,7 +239,7 @@ def marked(q: str, q0: str) -> str:
 
 GALLERY = [  # (run, class): one failure per class, all InternVL3.5-4B, question key words intact
     ("runs/RQ1/runs/imagenet/internvl/RQ1_imagenet_internvl_seed_21_1796642980", "image"),
-    ("runs/RQ1/runs/pope/internvl/RQ1_pope_internvl_seed_3_1796714857", "text"),
+    ("runs/RQ1/runs/pope/internvl/RQ1_pope_internvl_seed_60_1796728583", "text"),   # clean seed question (no POPE "imange")
     ("runs/RQ1/runs/pope/internvl/RQ1_pope_internvl_seed_76_1796732394", "joint"),
 ]
 
@@ -323,7 +323,7 @@ def witness_pairs_figure():
                 ax.imshow(im)
                 frame(ax, wrong)
                 _badge(ax, 0.05, 0.9, a, wrong, ax.transAxes)
-                ax.set_xlabel(r"\parbox{1.0in}{\centering " + (marked(qq, q_off) if wrong else marked(qq, qq)) + "}",
+                ax.set_xlabel(r"\parbox{1.0in}{\centering\linespread{1.25}\selectfont " + (marked(qq, q_off) if wrong else marked(qq, qq)) + "}",
                               fontsize=7, labelpad=3)
             ax.set_title(title, fontsize=8, pad=2)
             if j == 0:
