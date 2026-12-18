@@ -80,6 +80,9 @@ def rq3_figure(out: Path) -> None:
     o = pd.read_csv(A / "oracles.csv")[["run", "img_seed_top1"]]
     d = a.merge(o, on="run")
     d = d[d.img_seed_top1.astype(bool)]          # oracle right on the seed: its verdict on x- is meaningful
+    s5 = pd.read_csv(A / "triage_more.csv")[["run", "stable5"]]   # stability over all five controls (2 image, 3 question)
+    d = d.drop(columns="stable").merge(s5.rename(columns={"stable5": "stable"}), on="run", validate="1:1")
+    d["stable"] = d.stable.astype(str).str.lower().isin(["true", "1", "1.0"])
     v, s = d.valid.astype(bool), d.stable.astype(bool)
     d = d.assign(seg_act=v & s, seg_flaky=v & ~s, seg_invalid=~v & s, seg_none=~v & ~s)
     SEG = [("seg_act", "actionable", ts.INK, None), ("seg_flaky", "valid, flaky", ts.MID, None),
