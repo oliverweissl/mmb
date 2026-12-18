@@ -4,6 +4,46 @@ MMBA tests a vision-language model (VLM) by searching for the inputs at which it
 - Stage 1 searches for a failing input and bisects the common scale to a boundary pair: one failing and one passing input.
 - Stage 2 applies the image part and the question part of the failing input alone. It classifies the failure as image-driven, text-driven, redundant or joint, and bisects each responsible part to a minimal witness.
 
+## Set up and run with a coding agent
+
+You can hand the set-up and the experiments to a coding agent (Claude Code, Codex, Cursor, Aider or similar) that can run shell commands in a clone of this repository. Paste a prompt like this, adapted to your goal:
+
+```text
+You are working in a clone of the MMBA repository (README.md describes it). Set it up and run experiments for me.
+
+1. Read README.md first, then the headers of RQ0.sh, RQ1.sh and the script you are about to run;
+   each script documents its options and outputs in its first lines.
+2. Set up: create the Python 3.12 venv and install requirements.txt (CUDA wheels as in "Install").
+   Check that a CUDA GPU is visible (python -c "import torch; print(torch.cuda.is_available())").
+   Download the data listed under "Data and models" if it is missing; ask me before large downloads
+   or before anything that needs a login or a licence acceptance (gated Hugging Face models).
+3. Verify with the smoke tests before any full run: RQ1_SMOKE=1 ./RQ1.sh, then
+   RQ0_SMOKE=1 RQ0_ROOT=runs/RQ0_SMOKE RQ0_MAX_STEPS=2 ./RQ0.sh. Report what they wrote under runs/.
+4. Then run what I ask for: <e.g. the full RQ1 study / one model and task / a new model / a new seed set>.
+   Use the drivers and scripts listed under "Run" and "Reproducing the paper"; do not write your own
+   variants of existing steps.
+5. Report the numbers the scripts print, with the command that produced them. Do not round or
+   re-derive results by hand.
+
+Rules:
+- Run everything from the repository root with PYTHONPATH=.
+- One GPU job at a time, one model x task per process; long runs are resumable, so after a crash
+  rerun the same command instead of starting over or deleting outputs.
+- Never edit code while a run is in progress, and never change scoring settings to make runs faster
+  (batched scoring changes the scores; see "Notes for agents" below).
+- Keep the seeds, budget and weights identical across models and tasks; if something must be
+  shrunk, shrink it for every model and task.
+- Ask before deleting anything under runs/.
+```
+
+### Notes for agents
+
+- **Canonical scoring.** Every input is scored on its own (`sut.batched_scoring: false`, `image.decode_batch_size: 1`, `text.batch_size: 1`). Batching changes the bf16 scores and makes failures irreproducible; the tester logs a `NON-CANONICAL SEARCH SCORING` warning when a config deviates.
+- **Ministral-3's chat template writes the current date** into its system prompt, so its scores change from day to day. Re-scoring scripts use the date of the original run; keep that behaviour in any new script that re-scores stored inputs.
+- **GPU vs CPU.** `run.py`, the drivers and the scripts marked GPU in the table below load the models. Everything in `analysis/` runs on the CPU from the stored runs and the CSVs in `runs/<exp>/analysis/`.
+- **New model or task.** Add a scorer in `mmb/sut/` only if the model needs a non-default chat template, then generate configs with `study/rq1/rq1.py configs` and run a smoke test first. Seeds must be answered correctly by every model under test (`study/seeds/eligibility.py`).
+- **Recalibrate** `w_img`/`w_txt` with `./RQ0.sh` when you change a manipulator or the set of models; the weights in `runs/RQ1/configs` were calibrated for the three models of the paper.
+
 ## Install
 
 Python 3.12 and one CUDA GPU for the model runs; every analysis script runs on the CPU.
@@ -70,6 +110,9 @@ The scripts marked GPU re-score stored inputs on the models. Every other step ru
 | Failures past the boundary (g <= -1) | `study/deep/deep.py` (GPU; `--summary`) |
 | Scored vs generated answers | `study/generation/generation.py` (GPU; `--summary`) |
 | Chat-template audit | `study/template_audit/audit.py` |
+| Interaction of the image and question parts | `analysis/interaction.py` |
+| Validity of deep failures, extra question controls (five controls) | `study/triage_more/triage_more.py` (GPU; `--oracles`, `--summary`) |
+| Review checks: generated answers, label length, stability rate, operators, counts | `analysis/review3.py` |
 
 ## Layout
 
