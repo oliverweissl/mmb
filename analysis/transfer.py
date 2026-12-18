@@ -40,7 +40,10 @@ def figure(F: pd.DataFrame):
                 g = F[(F.task == t) & (F.source == s) & (F.cls == c)]
                 x = i + (j - 1) * w
                 if not len(g):
-                    ax.text(x, 0.01, "--", ha="center", va="bottom", fontsize=6.5, color=MID)
+                    hb, bw = 0.12, w * 0.92                         # no failure of this class: crossed-out empty bar (as Fig. 7)
+                    ax.bar(x, hb, bw, color="white", edgecolor=MID, lw=0.5)
+                    ax.plot([x - bw / 2, x + bw / 2], [0, hb], color=MID, lw=0.6)
+                    ax.plot([x - bw / 2, x + bw / 2], [hb, 0], color=MID, lw=0.6)
                     continue
                 ax.bar(x, g.tau.mean(), w * 0.92, color=CLS_COLOR[c], alpha=0.45, lw=0)
                 ax.bar(x, g.both.mean(), w * 0.92, color=CLS_COLOR[c], lw=0)
