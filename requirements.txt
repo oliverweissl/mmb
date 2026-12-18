@@ -24,3 +24,5 @@ scikit-image
 lpips
 sentence-transformers
 open_clip_torch
+sacrebleu==2.6.0
+torchmetrics==1.9.0

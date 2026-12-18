@@ -2,7 +2,7 @@
 
     python analysis/paper_tables.py <paper_dir>
 
-Writes <paper>/tables/rq1.tex (RQ1: one table, MIMICRY/HyNeA layout: model rotated over its task rows,
+Writes <paper>/tables/rq1.tex (RQ1: one table, layout: model rotated over its task rows,
 direction arrows, best value per task block in bold) and <paper>/figures/rq3_triage.pdf (RQ3: share of
 failures that are actionable / valid but flaky / stable but invalid / neither, per task, class and model).
 Inputs: runs/RQ1/analysis/{boundary,efficiency,actionable,oracles}.csv.

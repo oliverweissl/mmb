@@ -135,7 +135,7 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
     T = pd.DataFrame(rows)
     bf = C.pivot_table(index=["w_img", "w_txt"], columns="measure", values="bf01").add_prefix("bf01_").reset_index()
     T = T.merge(bf, on=["w_img", "w_txt"])
-    T["balanced"] = T.bf01_eff > BF_MIN  # balance on effectiveness only (authors, 2026-12-11); BF01 on realism kept in pairs.csv
+    T["balanced"] = T.bf01_eff > BF_MIN  # balance on effectiveness only; BF01 on realism kept in pairs.csv
     T["score"] = T[["eff_img", "eff_txt", "real_img", "real_txt"]].mean(axis=1)
     return T
 
