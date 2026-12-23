@@ -33,7 +33,14 @@ Shared questions (--shared, also printed by default): actionable POPE text-drive
 failing question is also the failing question of another actionable failure on a different image (seed item), pooled
 over models, with the groups.
 
-  PYTHONPATH=. python analysis/examples.py [--typicality | --e4 | --shared]
+Generalisation (--general, also printed by default): one fact per example beyond the anecdote, RQ3 base, Wilson 95% CIs:
+  E2  POPE text-driven failures whose seed also fails on another model: that model's failure is joint / image-driven;
+      joint failures repaired by a one-modality remedy (spelling corrector or median filter) vs the mean control;
+  E3  non-deepened ImageNet image-driven failures whose margin changes sign at least twice over 1x..2x; shift-repaired
+      ImageNet image-driven failures also repaired by at least one other control;
+  E4  POPE failures that fail on both other models vs on neither: share invalid (default question rule & image oracle).
+
+  PYTHONPATH=. python analysis/examples.py [--typicality | --e4 | --shared | --general]
 """
 from __future__ import annotations
 
@@ -251,8 +258,60 @@ def shared_questions() -> None:
           f"{_share(d.q_fail.map(allq) >= 2)})")
 
 
+def generalise() -> None:
+    B = lambda s: s.astype(str).str.lower().eq("true")
+    t = review3.table()
+    t = t[B(t.base)].copy()
+    t["seed_idx"] = t.run.str.extract(r"_seed_(\d+)_")[0].astype(int)
+    rem = pd.read_csv(OUT / "remedy.csv")[["run", "ok_fail_text", "ok_fail_image"]]
+    deep = pd.read_csv(OUT / "deep.csv")[["run"] + SCALES + ["reached"]].rename(columns={"reached": "reached_d"})
+    a = pd.read_csv(OUT / "actionable.csv")[["run", "valid"]].rename(columns={"valid": "valid_a"})
+    tr = pd.read_csv(OUT / "transfer.csv")
+    tr = tr[tr.target != tr.source]
+    k = tr.assign(flip=tr.g_fail < 0).groupby("run").flip.sum().rename("k").reset_index()
+    t = t.merge(rem, on="run", how="left").merge(deep, on="run", how="left").merge(a, on="run").merge(k, on="run", how="left")
+    print("\n=== Generalisation (RQ3 base)")
+    # E2: class of the other models' failures on the same seed
+    p = t[t.task == "pope"]
+    cls = p.set_index(["sut", "seed_idx"]).cls
+    rows = []
+    for x in p[p.cls == "text"].itertuples():
+        for s in ("qwen", "internvl", "ministral"):
+            if s != x.sut and (s, x.seed_idx) in cls.index:
+                rows.append(dict(sut=x.sut, other=cls.loc[(s, x.seed_idx)]))
+    e2 = pd.DataFrame(rows)
+    print(f"  E2  POPE text-driven failure, same seed fails on another model (pairs, n = {len(e2)}): other model's failure "
+          f"joint {_share(e2.other == 'joint')}, image-driven {_share(e2.other == 'image')}, text-driven {_share(e2.other == 'text')}")
+    ctr = list(CONTROLS)
+    for task in ("imagenet", "pope"):
+        j = t[(t.task == task) & (t.cls == "joint")]
+        anyr = B(j.ok_fail_text) | B(j.ok_fail_image)
+        mean_ctrl = j[ctr].apply(lambda c: B(c)).mean(axis=1).mean()
+        print(f"  E2  {task} joint failures (n = {len(j)}): spelling corrector repairs {_share(B(j.ok_fail_text))}, median filter "
+              f"{_share(B(j.ok_fail_image))}, either {_share(anyr)}; mean control {100 * mean_ctrl:.0f}%")
+    # E3
+    i = t[(t.task == "imagenet") & (t.cls == "image")]
+    nd = i[~B(i.reached_d)]
+    s = np.sign(nd[SCALES].to_numpy(float))
+    osc = (np.diff(s, axis=1) != 0).sum(axis=1) >= 2
+    print(f"  E3  ImageNet image-driven, not deepened (n = {len(nd)}): margin changes sign >= 2 times over 1x..2x {_share(pd.Series(osc))}")
+    allnd = t[~B(t.reached_d) & t[SCALES].notna().all(axis=1)]
+    s2 = np.sign(allnd[SCALES].to_numpy(float))
+    print(f"      all non-deepened failures: {_share(pd.Series((np.diff(s2, axis=1) != 0).sum(axis=1) >= 2))}")
+    sh = i[B(i.ok_fail_image_shift)]
+    other = sh[[c for c in ctr if c != "ok_fail_image_shift"]].apply(lambda c: B(c)).any(axis=1)
+    print(f"  E3  ImageNet image-driven repaired by the shift (n = {len(sh)}): also repaired by another control {_share(other)}")
+    # E4
+    for task in ("pope", "imagenet"):
+        g = t[t.task == task]
+        print(f"  E4  {task}: invalid among failures failing on both other models {_share(~B(g.valid_a[g.k == 2]))} vs on "
+              f"neither {_share(~B(g.valid_a[g.k == 0]))} (one other: {_share(~B(g.valid_a[g.k == 1]))})")
+
+
 if __name__ == "__main__":
-    if "--shared" in sys.argv:
+    if "--general" in sys.argv:
+        generalise()
+    elif "--shared" in sys.argv:
         shared_questions()
     elif "--e4" in sys.argv:
         e4_candidates()
@@ -262,3 +321,4 @@ if __name__ == "__main__":
         typicality()
         e4_candidates()
         shared_questions()
+        generalise()
