@@ -22,7 +22,13 @@ in % with Wilson 95% CIs, over the RQ3 base (failures whose seed the image oracl
      never reaches g <= -1);
   E4 pattern: POPE text-driven failures that are invalid, stable (0/5 controls) and fail on both other models.
 
-  PYTHONPATH=. python analysis/examples.py [--typicality]
+E4 replacement candidates (--e4): POPE text-driven failures that are stable (0/5 controls), fail on both other models,
+are invalid under the strict, default/lenient and one-typo question rules, whose normalized question is word-aligned with
+the seed and keeps every non-object word (within the one-typo tolerance) while the queried object word is broken beyond it
+(osa > 1 for words of up to 3 letters, > 2 otherwise), and whose NLI entailment with the seed is < 0.5. Sorted by length
+and edit distance; also the pooled share of this stricter E4 pattern among text-driven POPE failures (RQ3 base).
+
+  PYTHONPATH=. python analysis/examples.py [--typicality | --e4]
 """
 from __future__ import annotations
 
@@ -147,7 +153,84 @@ def typicality() -> None:
             ~B(p.valid_a) & B(p.stable5) & (p.k == 2))
 
 
+def _object_check(q0: str, qn: str, protect: str) -> tuple[bool, bool, str]:
+    """(object word broken, other words changed, reason). Object broken: no word of the normalized question within the
+    one-typo tolerance of the seed's object word (osa <= 1 for 3-letter words, <= 2 for longer, exact for shorter).
+    Other words changed: the question is not word-aligned with the seed, or a non-object word is beyond the tolerance."""
+    import json
+    from rq2 import osa
+    from oracles import words_of
+    sw = [w.lower() for w in words_of(q0)]
+    nw = qn.split()
+    obj = json.loads(protect)[0].lower().split()
+    tol = lambda a, b: a == b or (len(a) >= 4 and osa(a, b) <= 2) or (len(a) == 3 and len(b) == 3 and osa(a, b) <= 1)
+    i0 = next((i for i in range(len(sw) - len(obj) + 1) if sw[i:i + len(obj)] == obj), None)
+    pos = set(range(i0, i0 + len(obj))) if i0 is not None else set()
+    broken = [w for w in obj if not any(tol(w, x) for x in nw)]
+    if len(sw) != len(nw):
+        other, why_o = True, f"not word-aligned ({len(sw)} vs {len(nw)} words)"
+    else:
+        ch = [(a, b) for i, (a, b) in enumerate(zip(sw, nw)) if i not in pos and not tol(a, b)]
+        other, why_o = bool(ch), ("other words changed: " + ", ".join(f"{a}->{b}" for a, b in ch)) if ch else "rest intact"
+    near = {w: min(nw, key=lambda x: osa(w, x)) for w in obj}
+    why_b = ", ".join(f"object {w}->{near[w]} (osa {osa(w, near[w])}, {'broken' if w in broken else 'within one-typo tolerance'})" for w in obj)
+    return bool(broken), other, f"{why_b}; {why_o}"
+
+
+def e4_candidates() -> None:
+    B = lambda s: s.astype(str).str.lower().eq("true")
+    from rq2 import osa
+    t = review3.table()
+    t = t[B(t.base) & (t.task == "pope") & (t.cls == "text")]
+    o = pd.read_csv(OUT / "oracles.csv")
+    a = pd.read_csv(OUT / "actionable.csv")[["run", "valid"]].rename(columns={"valid": "valid_a"})
+    f = pd.read_csv(OUT / "failures.csv")[["run", "g0", "rm_img", "rm_txt", "truth", "wrong"]]
+    tr = pd.read_csv(OUT / "transfer.csv")
+    tr = tr[tr.target != tr.source]
+    k = tr.assign(flip=tr.g_fail < 0).groupby("run").flip.sum().rename("k").reset_index()
+    cols = ["run", "q_seed", "q_fail", "qn_fail", "protect", "img_fail_top1", "qn_fail_ok_strict", "qn_fail_ok",
+            "qn_fail_ok_lenient", "qn_fail_ok3", "qn_fail_ortho", "qn_fail_ortho3", "qn_fail_key", "qn_fail_ent"]
+    d = t[["run", "sut", "stable5"]].merge(o[cols], on="run").merge(a, on="run").merge(f, on="run").merge(k, on="run", how="left")
+    inval = ~B(d.qn_fail_ok_strict) & ~B(d.qn_fail_ok) & ~B(d.qn_fail_ok_lenient) & ~B(d.qn_fail_ok3)
+    base_pat = ~B(d.valid_a) & B(d.stable5) & (d.k == 2)
+    oc = [_object_check(q0, qn, p) for q0, qn, p in zip(d.q_seed, d.qn_fail, d.protect)]
+    d["obj_broken"], d["other"], d["why"] = [x[0] for x in oc], [x[1] for x in oc], [x[2] for x in oc]
+    low = d.qn_fail_ent < 0.5
+    tiers = [("original (invalid & stable & fails on both others)", base_pat),
+             ("+ invalid under strict, default, lenient and one-typo rules", base_pat & inval),
+             ("+ object word broken (beyond one-typo tolerance)", base_pat & inval & d.obj_broken),
+             ("+ NLI entailment < 0.5 (relaxed stricter E4)", base_pat & inval & d.obj_broken & low),
+             ("+ nothing but the object changed (strict stricter E4)", base_pat & inval & d.obj_broken & low & ~d.other)]
+    print("\n=== E4 pattern, pooled over models, share of text-driven POPE failures (RQ3 base) [Wilson 95%]")
+    for name, m in tiers:
+        print(f"  {name}: {_share(m)}")
+    c = d[base_pat & inval].copy()
+    c["len"] = c.q_fail.str.len()
+    c["edits"] = [osa(x.lower(), y.lower()) for x, y in zip(c.q_fail, c.q_seed)]
+    c["rank"] = (~(c.obj_broken & (c.qn_fail_ent < 0.5))).astype(int) * 2 + (~c.obj_broken).astype(int)
+    c = c.sort_values(["rank", "edits", "len"])
+    print(f"\n=== E4 candidates: all {len(c)} invalid-under-all-rules failures of the pattern; object broken & NLI < 0.5 first")
+    for x in c.itertuples():
+        m = tr[tr.run == x.run]
+        print(f"- {x.sut} seed {x.run.split('_seed_')[1].split('_')[0]}: {x.q_seed!r} -> {x.q_fail!r} (normalized {x.qn_fail!r}); "
+              f"truth {x.truth} -> {x.wrong}; edit distance {x.edits}")
+        print(f"    question part alone conf {conf(x.g0 * (1 - x.rm_txt)):.3f}, image part alone {conf(x.g0 * (1 - x.rm_img)):.3f}; "
+              f"image oracle {x.img_fail_top1}; key {x.qn_fail_key}, ortho {x.qn_fail_ortho}, ortho3 {x.qn_fail_ortho3}; "
+              f"strict/default/lenient/one-typo {x.qn_fail_ok_strict}/{x.qn_fail_ok}/{x.qn_fail_ok_lenient}/{x.qn_fail_ok3}; "
+              f"NLI entailment {x.qn_fail_ent:.3f}")
+        print(f"    transfer g: " + ", ".join(f"{y.target} {y.g_fail:.3f} ({y.ans_fail})" for y in m.itertuples()) + f"; {x.why}")
+
+
+def json_protect(w: str) -> str:
+    import json
+    return json.dumps([w, "image"])
+
+
 if __name__ == "__main__":
-    if "--typicality" not in sys.argv:
-        main()
-    typicality()
+    if "--e4" in sys.argv:
+        e4_candidates()
+    else:
+        if "--typicality" not in sys.argv:
+            main()
+        typicality()
+        e4_candidates()
