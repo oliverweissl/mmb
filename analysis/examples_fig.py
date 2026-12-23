@@ -1,6 +1,9 @@
 """Candidate figure for the paper's Example Results: one full-width row of four panels, one per worked example (E1-E4 in
 paper order, analysis/examples.py EXAMPLES without E1b). Each panel: the seed input (codec reconstruction of the seed
-image, anchor_recon.png, with the seed question) next to the failing input x^- (stage1_on.png with the failing question);
+image, anchor_recon.png, with the seed question) next to the input that shows the failure: for joint and image-driven
+failures the failing input x^- (stage1_on.png with the failing question); for text-driven failures the part attribution
+blames, "question alone" = the clean seed image with the failing question (stage2_isolation.json question_txt; its
+margin g_txt must be < 0, i.e. confidence in the wrong answer > 0.5, asserted);
 changed pixels of the failing image shaded black (|on - seed| > 8 in any channel, as in rq2_witness_pairs; widened only
 when they cover at most 10% of the image, so large changes do not hide the image); edits of the question underlined (rq2.marked); answers as badges (grey = correct, red = wrong, red frame
 on the wrongly answered input); above the panel the model and task, the failure class (class colour) and the triage
@@ -12,6 +15,7 @@ Writes runs/RQ1/analysis/rq_examples.pdf and .png only (not into the paper).
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -57,7 +61,18 @@ def figure():
         assert ver == VERDICT[name], (name, ver)
         run = Path(r.run)
         seed_img = np.asarray(Image.open(run / "anchor_recon.png").convert("RGB"))
-        fail_img = np.asarray(Image.open(run / "stage1_on.png").convert("RGB"))
+        text_alone = r.cls == "text"   # the part attribution blames: the clean seed image with the failing question
+        if text_alone:
+            s2 = json.loads((run / "stage2_isolation.json").read_text())
+            q_show = s2["question_txt"]
+            c = 1 / (1 + np.exp(s2["g_txt"]))
+            assert s2["g_txt"] < 0 and c > 0.5, (name, s2["g_txt"])   # the question alone gives the wrong answer
+            print(f"{name}: question alone g {s2['g_txt']:.3f}, confidence in the wrong answer {c:.3f}; "
+                  f"question_txt == failing question: {q_show == q.q_fail}")
+            fail_img = seed_img
+        else:
+            q_show = q.q_fail
+            fail_img = np.asarray(Image.open(run / "stage1_on.png").convert("RGB"))
         changed = np.abs(fail_img.astype(float) - seed_img.astype(float)).max(2) > 8
         inner = GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[k], wspace=0.05)
         for j, (img, ans, wrong) in enumerate(((seed_img, r.truth, False), (fail_img, r.wrong, True))):
@@ -68,7 +83,7 @@ def figure():
                 ax.imshow(np.dstack([np.zeros(m.shape)] * 3 + [m * 0.45]))
             frame(ax, wrong)
             _badge(ax, 0.05, 0.89, tex_escape(ans.lower()), wrong, ax.transAxes, size=7)
-            ax.set_title("seed" if j == 0 else "failing", fontsize=7, pad=1.5, color=INK)
+            ax.set_title("seed" if j == 0 else ("question alone" if text_alone else "failing"), fontsize=7, pad=1.5, color=INK)
             if j == 0:
                 x0, y1, y0 = ax.get_position().x0, ax.get_position().y1, ax.get_position().y0
         x1 = outer[k].get_position(fig).x1
@@ -79,7 +94,7 @@ def figure():
                  va="bottom", fontsize=7.5)
         w = (x1 - x0) * 7.0
         fig.text(x0, y0 - 0.03, r"\parbox[t]{" + f"{w:.2f}" + r"in}{\raggedright seed: " + tex_escape(q.q_seed)
-                 + r"\\[1pt]failing: " + (marked(q.q_fail, q.q_seed) if q.q_fail != q.q_seed else r"\textit{unchanged}")
+                 + r"\\[1pt]failing: " + (marked(q_show, q.q_seed) if q_show != q.q_seed else r"\textit{unchanged}")
                  + "}", ha="left", va="top", fontsize=6.5)
     return fig
 
