@@ -16,7 +16,7 @@ Per model x task:
   - model calls to the first failure (first_cross.json eval_idx): median over successful runs, and censored view: share
     of ALL paired runs with a failure found within 250 / 500 / 1500 calls;
   - closeness of the failing input to the seed (medians over successful runs): MS-SSIM vs the codec reconstruction,
-    question chrF++; equilibrium |g| of the failing (fail) and passing (hold) input of the boundary pair;
+    question chrF++, edited characters (Levenshtein distance of the failing question to the seed question); equilibrium |g| of the failing (fail) and passing (hold) input of the boundary pair;
   - class shares after stage 2 (image / text / redundant / joint / unconfirmed), as % of the found failures.
 Stability and validity of the random failures are out of scope.
 
@@ -41,7 +41,7 @@ from rq1 import SUTS, TASKS, ImageMetrics, run_row, stage2_class, wilson  # noqa
 CLASSES = ("image", "text", "redundant", "joint", "unconfirmed")
 WITHIN = (250, 500, 1500)
 ARMS = ("mmba", "random")
-MEASURES = ("first_failure_eval", "msssim_recon", "chrf_seed", "g_on", "g_off", "evals")
+MEASURES = ("first_failure_eval", "msssim_recon", "chrf_seed", "lev_seed", "g_on", "g_off", "evals")
 
 
 def _finished(run: Path) -> bool:
@@ -51,7 +51,10 @@ def _finished(run: Path) -> bool:
     if not bp.exists():
         return False
     import json
-    j = json.loads(bp.read_text())
+    try:
+        j = json.loads(bp.read_text())
+    except json.JSONDecodeError:              # being written by the running queue
+        return False
     return not (j.get("failure") and j.get("confirmed")) or (run / "stage2_isolation.json").exists()
 
 
@@ -84,7 +87,7 @@ def collect(root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def paired(m: pd.DataFrame, r: pd.DataFrame) -> pd.DataFrame:
-    keep = ["task", "sut", "item", "seed_idx", "run", "found", "first_failure_eval", "msssim_recon", "chrf_seed",
+    keep = ["task", "sut", "item", "seed_idx", "run", "found", "first_failure_eval", "msssim_recon", "chrf_seed", "lev_seed",
             "g_on", "g_off", "cls", "evals"]
     p = m[keep].merge(r[keep], on=["task", "sut", "item"], suffixes=("_mmba", "_random"), validate="1:1")
     bad = p[p.seed_idx_mmba != p.seed_idx_random]
@@ -131,6 +134,7 @@ def table(p: pd.DataFrame, started: dict, finished: dict) -> pd.DataFrame:
                 for w in WITHIN:
                     r[f"within{w}_{a}"] = 100 * float((found & (ffe <= w)).sum()) / n
                 r.update({f"msssim_{a}": f[f"msssim_recon_{a}"].median(), f"chrf_{a}": f[f"chrf_seed_{a}"].median(),
+                          f"lev_{a}": f[f"lev_seed_{a}"].median(),
                           f"g_fail_{a}": f[f"g_on_{a}"].abs().median(), f"g_hold_{a}": f[f"g_off_{a}"].abs().median()})
                 for cl in CLASSES:
                     r[f"cls_{cl}_{a}"] = 100 * float((f[f"cls_{a}"] == cl).mean()) if k else np.nan
@@ -158,7 +162,7 @@ def summary(df: pd.DataFrame) -> str:
             out.append(f"   {a:6s} fail {f(r[f'fail_{a}'])}% [{f(r[f'fail_{a}_lo'])}, {f(r[f'fail_{a}_hi'])}] | "
                        f"first fail med {f(r[f'calls_first_{a}'])} calls, within 250/500/1500: "
                        f"{f(r[f'within250_{a}'])}/{f(r[f'within500_{a}'])}/{f(r[f'within1500_{a}'])}% | "
-                       f"MS-SSIM {f(r[f'msssim_{a}'], 2)} chrF++ {f(r[f'chrf_{a}'], 2)} | "
+                       f"MS-SSIM {f(r[f'msssim_{a}'], 2)} chrF++ {f(r[f'chrf_{a}'], 2)} edit {f(r[f'lev_{a}'])} chars | "
                        f"|g| fail {f(r[f'g_fail_{a}'], 2)} hold {f(r[f'g_hold_{a}'], 2)} | classes % {cls}")
     return "\n".join(out)
 
