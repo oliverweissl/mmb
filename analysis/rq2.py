@@ -139,7 +139,7 @@ def _cells(df, t, s):
 def witness_tex(df: pd.DataFrame) -> str:
     """Per model x task: where the wrong answer goes, and how close the minimal witnesses stay to the seed."""
     L = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll" + "c" * 9 + r"@{}}", r"\toprule",
-         r" & & \multicolumn{3}{c}{Wrong answer = grey-image answer (\%)} & \multicolumn{2}{c}{Image witness MS-SSIM$\uparrow$} & "
+         r" & & \multicolumn{3}{c}{Wrong answer = gray-image answer (\%)} & \multicolumn{2}{c}{Image witness MS-SSIM$\uparrow$} & "
          r"\multicolumn{2}{c}{Question witness chrF++$\uparrow$} & \multicolumn{2}{c}{Key words intact (\%)$\uparrow$}\\",
          r"\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(l){10-11}",
          r"Task & Model & image & text & joint & image & joint & text & joint & text & joint\\", r"\midrule"]

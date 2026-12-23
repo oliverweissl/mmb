@@ -186,7 +186,7 @@ def boundary_tex(B: pd.DataFrame) -> str:
     k = len(shown)
     sh = lambda a, b: f"{a + k}-{b + k}"
     L = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll" + "r" * (1 + k) + r"rrrrrrrr@{}}", r"\toprule",
-         r" & & \multicolumn{" + str(1 + k) + r"}{c}{ASR \%} & \multicolumn{4}{c}{Image to seed} & "
+         r" & & \multicolumn{" + str(1 + k) + r"}{c}{Failure rate \%} & \multicolumn{4}{c}{Image to seed} & "
          r"\multicolumn{2}{c}{Question to seed} & \multicolumn{2}{c}{Equilibrium $|g|$}\\",
          r"\cmidrule(lr){3-" + str(3 + k) + "}" + rf"\cmidrule(lr){{{sh(4, 7)}}}\cmidrule(lr){{{sh(8, 9)}}}\cmidrule(l){{{sh(10, 11)}}}",
          r" & & & \multicolumn{" + str(k) + r"}{c}{decomposition} & \multicolumn{2}{c}{original} & "
