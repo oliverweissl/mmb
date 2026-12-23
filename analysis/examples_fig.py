@@ -6,7 +6,7 @@ blames, "question alone" = the clean seed image with the failing question (stage
 margin g_txt must be < 0, i.e. confidence in the wrong answer > 0.5, asserted);
 changed pixels of the failing image shaded black (|on - seed| > 8 in any channel, as in rq2_witness_pairs; widened only
 when they cover at most 10% of the image, so large changes do not hide the image); edits of the question underlined (rq2.marked); answers as badges (grey = correct, red = wrong, red frame
-on the wrongly answered input); above the panel the model and task, the failure class (class colour) and the triage
+on the wrongly answered input); above the panel its letter (a)-(d) in paper order (no internal codes), the model and task, the failure class (class colour) and the triage
 verdict (actionable = valid and stable; fragile = valid, repaired by a control; invalid = the oracle rejects the input).
 
 Writes runs/RQ1/analysis/rq_examples.pdf and .png only (not into the paper).
@@ -87,7 +87,7 @@ def figure():
             if j == 0:
                 x0, y1, y0 = ax.get_position().x0, ax.get_position().y1, ax.get_position().y0
         x1 = outer[k].get_position(fig).x1
-        fig.text(x0, y1 + 0.115, r"\textbf{" + name + r"}\enspace " + SUT_NAME[sut] + ", " + TASK_NAME[task],
+        fig.text(x0, y1 + 0.115, r"\textbf{(" + "abcd"[k] + r")}\enspace " + SUT_NAME[sut] + ", " + TASK_NAME[task],
                  ha="left", va="bottom", fontsize=7.5)
         fig.text(x0, y1 + 0.055, r"\textbf{" + CLS_NAME[r.cls] + "}", color=CLASS[r.cls], ha="left", va="bottom", fontsize=7.5)
         fig.text(x1, y1 + 0.055, r"\textit{" + ver + "}", color=INK if ver == "actionable" else MID, ha="right",
