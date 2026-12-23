@@ -5,7 +5,9 @@ Examples (task, model, seed index), as in the paper:
   E1b POPE, Ministral-3-3B, seed 126: the identical failing question on another image (one regression test, two images)
   E2 POPE, InternVL3.5-4B, seed 172 (same item): joint, valid but flaky (same question edit)
   E3 ImageNet, Ministral-3-3B, seed 112: image-driven clock -> airplane, valid but flaky
-  E4 POPE, Ministral-3-3B, seed 184: text-driven "beq", stable but invalid, fails on both other models
+  E4 POPE, Qwen3.5-4B, seed 153 (item pope_2687): text-driven "Is there a act in the picture on the image?", stable but
+     invalid (the edits no longer ask the seed question, NLI entailment 0.00), fails on both other models. Replaces the
+     earlier Ministral seed 184 ("beq"), which the oracle rejected only for rewording (see --e4)
 
 Per example: seed, questions and answers; part-alone confidence in the wrong answer, sigma(-g0 (1 - rm)), and margin
 removal rm (stage 2, failures.csv); validity (image oracle on the failing image; question oracle strict / default / lenient
@@ -55,7 +57,7 @@ import review3  # noqa: E402
 from rq1 import OUT, wilson  # noqa: E402
 
 EXAMPLES = [("E1", "pope", "ministral", 172), ("E1b", "pope", "ministral", 126), ("E2", "pope", "internvl", 172),
-            ("E3", "imagenet", "ministral", 112), ("E4", "pope", "ministral", 184)]
+            ("E3", "imagenet", "ministral", 112), ("E4", "pope", "qwen", 153)]
 CONTROLS = {"ok_fail_image_noise": "image noise", "ok_fail_image_shift": "one-pixel shift",
             "ok_fail_text_ctrl": "space before ?", "ok_fail_lower_first": "lowercase first letter",
             "ok_fail_double_space": "double space"}
