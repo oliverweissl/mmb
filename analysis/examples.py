@@ -12,7 +12,17 @@ and the one-typo rule of actionable.csv); repairs by the five controls (remedy.c
 and by the two remedies (spelling corrector = text, median filter = image); transfer (transfer.csv, g_fail < 0 on the
 other model); strengthening margins g at 1x..2x of the failing input (deep.csv; g > 0 = the true answer is back).
 
-  PYTHONPATH=. python analysis/examples.py
+Typicality (--typicality, or printed after the examples): how common each example's pattern is per model and pooled,
+in % with Wilson 95% CIs, over the RQ3 base (failures whose seed the image oracle judges correct, review3.table().base):
+  E1 pattern: POPE text-driven failures that are valid, stable (0/5 controls) and repaired by the spelling corrector;
+  E2 pattern: POPE text-driven failures that transfer to another model, where that model's own failure on the same seed
+     is joint (class on the other model = its own stage-2 class; stage 2 was not re-run on transferred inputs), and the
+     stricter variant where both failures also share the identical failing question;
+  E3 pattern: ImageNet image-driven failures that are valid, repaired by the one-pixel shift, and not deepened (strengthening
+     never reaches g <= -1);
+  E4 pattern: POPE text-driven failures that are invalid, stable (0/5 controls) and fail on both other models.
+
+  PYTHONPATH=. python analysis/examples.py [--typicality]
 """
 from __future__ import annotations
 
@@ -24,7 +34,7 @@ import pandas as pd
 
 sys.path.insert(0, "analysis")
 import review3  # noqa: E402
-from rq1 import OUT  # noqa: E402
+from rq1 import OUT, wilson  # noqa: E402
 
 EXAMPLES = [("E1", "pope", "ministral", 172), ("E2", "pope", "internvl", 172),
             ("E3", "imagenet", "ministral", 112), ("E4", "pope", "ministral", 184)]
@@ -80,5 +90,64 @@ def main() -> None:
         print(f"  actionable {b(aa.actionable)}")
 
 
+def _share(m: pd.Series) -> str:
+    m = m.astype(bool)
+    if not len(m):
+        return "--"
+    lo, hi = wilson(int(m.sum()), len(m))
+    return f"{100 * m.mean():.0f}% [{100 * lo:.0f}, {100 * hi:.0f}] ({int(m.sum())}/{len(m)})"
+
+
+def _report(title: str, d: pd.DataFrame, hit: pd.Series) -> None:
+    print(f"  {title}")
+    for s in ("qwen", "internvl", "ministral"):
+        print(f"    {s:9s} {_share(hit[d.sut == s])}")
+    print(f"    {'pooled':9s} {_share(hit)}")
+
+
+def typicality() -> None:
+    B = lambda s: s.astype(str).str.lower().eq("true")
+    t = review3.table()
+    t = t[B(t.base)].copy()
+    a = pd.read_csv(OUT / "actionable.csv")[["run", "valid"]].rename(columns={"valid": "valid_a"})
+    rem = pd.read_csv(OUT / "remedy.csv")[["run", "ok_fail_text"]]
+    deep = pd.read_csv(OUT / "deep.csv")[["run", "reached"]].rename(columns={"reached": "reached_d"})
+    tr = pd.read_csv(OUT / "transfer.csv")
+    tr = tr[tr.target != tr.source].assign(flip=lambda d: d.g_fail < 0)
+    k = tr.groupby("run").flip.sum().rename("k").reset_index()
+    t = t.merge(a, on="run").merge(rem, on="run", how="left").merge(deep, on="run", how="left").merge(k, on="run", how="left")
+    t["seed_idx"] = t.run.str.extract(r"_seed_(\d+)_")[0].astype(int)
+    print("\n=== Typicality (RQ3 base; share [Wilson 95%] (k/n))")
+    p = t[(t.task == "pope") & (t.cls == "text")]
+    _report("E1 pattern: POPE text-driven, valid & stable (0/5) & repaired by the spelling corrector", p,
+            B(p.valid_a) & B(p.stable5) & B(p.ok_fail_text))
+    # E2: transferred text-driven failures; class of the target model's own failure on the same seed
+    allf = pd.read_csv(OUT / "failures.csv")
+    allf["seed_idx"] = allf.run.str.extract(r"_seed_(\d+)_")[0].astype(int)
+    q = pd.read_csv(OUT / "oracles.csv")[["run", "q_fail"]]
+    allf = allf.merge(q, on="run")
+    own = allf.set_index(["task", "sut", "seed_idx"])
+    rows = []
+    for x in tr[tr.flip & tr.run.isin(p.run)].itertuples():
+        src = allf[allf.run == x.run].iloc[0]
+        key = (x.task, x.target, int(src.seed_idx))
+        o = own.loc[key] if key in own.index else None
+        rows.append(dict(run=x.run, sut=x.source, target=x.target, has_own=o is not None,
+                         joint=o is not None and o.cls == "joint",
+                         joint_same_q=o is not None and o.cls == "joint" and o.q_fail == src.q_fail))
+    e2 = pd.DataFrame(rows)
+    _report("E2 pattern: POPE text-driven failure transfers (pairs source->target); target's own failure on the seed is joint",
+            e2, e2.joint)
+    _report("E2 pattern, strict: ... and both failures have the identical failing question", e2, e2.joint_same_q)
+    print(f"    (target has its own failure on that seed: {_share(e2.has_own)})")
+    i = t[(t.task == "imagenet") & (t.cls == "image")]
+    _report("E3 pattern: ImageNet image-driven, valid & repaired by the one-pixel shift & not deepened", i,
+            B(i.valid_a) & B(i.ok_fail_image_shift) & ~B(i.reached_d))
+    _report("E4 pattern: POPE text-driven, invalid & stable (0/5) & fails on both other models", p,
+            ~B(p.valid_a) & B(p.stable5) & (p.k == 2))
+
+
 if __name__ == "__main__":
-    main()
+    if "--typicality" not in sys.argv:
+        main()
+    typicality()
