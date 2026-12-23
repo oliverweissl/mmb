@@ -2,6 +2,7 @@
 
 Examples (task, model, seed index), as in the paper:
   E1 POPE, Ministral-3-3B, seed 172 (item pope_431): text-driven, valid and stable ("ten nis racket")
+  E1b POPE, Ministral-3-3B, seed 126: the identical failing question on another image (one regression test, two images)
   E2 POPE, InternVL3.5-4B, seed 172 (same item): joint, valid but flaky (same question edit)
   E3 ImageNet, Ministral-3-3B, seed 112: image-driven clock -> airplane, valid but flaky
   E4 POPE, Ministral-3-3B, seed 184: text-driven "beq", stable but invalid, fails on both other models
@@ -28,7 +29,11 @@ the seed and keeps every non-object word (within the one-typo tolerance) while t
 (osa > 1 for words of up to 3 letters, > 2 otherwise), and whose NLI entailment with the seed is < 0.5. Sorted by length
 and edit distance; also the pooled share of this stricter E4 pattern among text-driven POPE failures (RQ3 base).
 
-  PYTHONPATH=. python analysis/examples.py [--typicality | --e4]
+Shared questions (--shared, also printed by default): actionable POPE text-driven failures (RQ3 base, act5) whose exact
+failing question is also the failing question of another actionable failure on a different image (seed item), pooled
+over models, with the groups.
+
+  PYTHONPATH=. python analysis/examples.py [--typicality | --e4 | --shared]
 """
 from __future__ import annotations
 
@@ -42,7 +47,7 @@ sys.path.insert(0, "analysis")
 import review3  # noqa: E402
 from rq1 import OUT, wilson  # noqa: E402
 
-EXAMPLES = [("E1", "pope", "ministral", 172), ("E2", "pope", "internvl", 172),
+EXAMPLES = [("E1", "pope", "ministral", 172), ("E1b", "pope", "ministral", 126), ("E2", "pope", "internvl", 172),
             ("E3", "imagenet", "ministral", 112), ("E4", "pope", "ministral", 184)]
 CONTROLS = {"ok_fail_image_noise": "image noise", "ok_fail_image_shift": "one-pixel shift",
             "ok_fail_text_ctrl": "space before ?", "ok_fail_lower_first": "lowercase first letter",
@@ -226,11 +231,34 @@ def json_protect(w: str) -> str:
     return json.dumps([w, "image"])
 
 
+def shared_questions() -> None:
+    B = lambda s: s.astype(str).str.lower().eq("true")
+    t = review3.table()
+    t = t[B(t.base) & (t.task == "pope") & (t.cls == "text")]
+    o = pd.read_csv(OUT / "oracles.csv")[["run", "item", "q_fail"]]
+    d = t[["run", "sut", "act5"]].merge(o, on="run")
+    a = d[B(d.act5)]
+    items = a.groupby("q_fail").item.nunique()
+    shared = a.q_fail.map(items) >= 2
+    print(f"\n=== Shared failing questions: actionable text-driven POPE failures (RQ3 base): {len(a)}")
+    print(f"  sharing their exact failing question with another actionable failure on a different image: {_share(shared)}")
+    print(f"  distinct failing questions among the actionable: {a.q_fail.nunique()}; shared by >= 2 images: {int((items >= 2).sum())}")
+    print("  per model: " + ", ".join(f"{s} {_share(shared[a.sut == s])}" for s in ("qwen", "internvl", "ministral")))
+    for q, g in a[shared].groupby("q_fail"):
+        print(f"  {q!r}: {g.item.nunique()} images, {len(g)} failures: " + ", ".join(f"{x.sut} {x.item}" for x in g.itertuples()))
+    allq = d.groupby("q_fail").item.nunique()
+    print(f"  (all text-driven POPE failures in the base sharing their failing question across images: "
+          f"{_share(d.q_fail.map(allq) >= 2)})")
+
+
 if __name__ == "__main__":
-    if "--e4" in sys.argv:
+    if "--shared" in sys.argv:
+        shared_questions()
+    elif "--e4" in sys.argv:
         e4_candidates()
     else:
         if "--typicality" not in sys.argv:
             main()
         typicality()
         e4_candidates()
+        shared_questions()
