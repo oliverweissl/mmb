@@ -18,10 +18,14 @@ import io
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 import pandas as pd
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis"))
+from witness_text import witness_question  # noqa: E402
 
 ROOT = Path(os.environ.get("RQ1_ROOT", "runs/RQ1"))
 INPUTS = Path(__file__).resolve().parents[1] / "seeds" / "inputs.csv"
@@ -132,6 +136,11 @@ def _json(p: Path) -> dict:
     return json.loads(p.read_text()) if p.exists() else {}
 
 
+def _differs(q: str, q0: str) -> bool:
+    """As mmb.pipeline.tester.question_differs (case and whitespace ignored)."""
+    return " ".join(q.split()).casefold() != " ".join(q0.split()).casefold()
+
+
 def summarise() -> pd.DataFrame:
     """summary.csv: one row per run (stage 1 and stage 2 side by side, analysed separately)."""
     rows = []
@@ -166,7 +175,7 @@ def summarise() -> pd.DataFrame:
                     row.update({f"stage2_mu_{part}_{other}": b["mu_on"],
                                 f"stage2_mag_{part}_{other}": b["on"].get(f"mag_{part}"),
                                 f"stage2_confirmed_{part}_{other}": b["confirmed"],
-                                f"stage2_text_differs_{part}_{other}": b["on"].get("text_differs")})
+                                f"stage2_text_differs_{part}_{other}": _differs(witness_question(run, part), iso["seed_question"])})
         rows.append(row)
     df = pd.DataFrame(rows)
     df.to_csv(ROOT / "summary.csv", index=False)

@@ -29,6 +29,7 @@ for d in ("analysis", "study/deep", "study/remedy", "study/transfer", "study/sen
     sys.path.insert(0, d)
 from matched import CONTROLS, TOL  # noqa: E402
 from remedy import avoid_bad_cpus  # noqa: E402
+from witness_text import scored_witness, witness_question  # noqa: E402
 
 OUT = Path("runs/RQ1/analysis")
 SHARDS = OUT / "triage_witness"
@@ -47,12 +48,27 @@ def witness(f: dict) -> tuple[Image.Image, str, float]:
     rp = Path(f["run"])
     b = next(x for x in json.loads((rp / "stage2_isolation.json").read_text())["bisections"]
              if x["part"] == f["cls"] and x["other"] == "zero" and x["confirmed"])
-    # the question that was scored: canonical trace, not b["on"]["text"], which holds the passing question in 4 of the 530
-    # question witnesses (2 text-driven, 2 joint, all POPE)
-    t = pd.read_parquet(rp / "canonical_trace.parquet")
-    w = t[t.stage == f"stage2_bisect_{f['cls']}_zero_witness"].iloc[0]
-    assert abs(float(w.g) - float(b["on"]["g"])) <= TOL, rp
-    return Image.open(rp / f"stage2_{f['cls']}_zero_on.png").convert("RGB"), w.decoded_text, float(b["on"]["g"])
+    q = witness_question(rp, f["cls"])          # the question that was scored, not the stored one
+    return Image.open(rp / f"stage2_{f['cls']}_zero_on.png").convert("RGB"), q, float(b["on"]["g"])
+
+
+def joint_images(only: str) -> None:
+    """GPU check for the image witnesses of the joint failures: the saved image, with the question that was scored next to
+    it, must give the stored margin (the image- and text-driven witnesses are covered by repro in run())."""
+    import torch
+    from deep import _score_rendered, run_seed, setup
+    from sensitivity import prepare
+    from transfer import failures
+    sut, task = only.split("__")
+    comp, seeds, tester = setup(only)
+    d = []
+    for f in (f for f in failures() if f["cls"] == "joint" and f["source"] == sut and f["task"] == task):
+        rp = Path(f["run"])
+        with torch.no_grad():
+            prepare(tester, run_seed(comp, seeds, rp))
+            g, _ = _score_rendered(tester, Image.open(rp / "stage2_image_fixed_on.png").convert("RGB"), witness_question(rp, "image"))
+        d.append((rp.name, abs(g - float(scored_witness(rp, "image").g))))
+    print("joint image witnesses", only, len(d), "not reproduced:", [x for x in d if x[1] > TOL], flush=True)
 
 
 def run(only: str, limit: int | None) -> None:
@@ -145,13 +161,15 @@ def summary() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only"); ap.add_argument("--limit", type=int, default=None)
-    ap.add_argument("--check", action="store_true"); ap.add_argument("--summary", action="store_true")
+    ap.add_argument("--check", action="store_true"); ap.add_argument("--joint-image"); ap.add_argument("--summary", action="store_true")
     a = ap.parse_args()
     avoid_bad_cpus()
     if a.check:
         check()
     elif a.summary:
         summary()
+    elif a.joint_image:
+        joint_images(a.joint_image)
     elif a.only:
         run(a.only, a.limit)
     else:

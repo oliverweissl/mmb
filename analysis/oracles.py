@@ -33,6 +33,7 @@ from PIL import Image
 sys.path.insert(0, "analysis")
 from rq1 import ROOT, OUT, SUTS, TASKS  # noqa: E402
 from rq2 import collect, key_words_intact, readable  # noqa: E402
+from witness_text import witness_question  # noqa: E402
 
 CSV = OUT / "oracles.csv"
 GEIRHOS = Path("study/seeds/geirhos16.json")
@@ -54,7 +55,7 @@ def base() -> pd.DataFrame:
         img_w = {"image": "stage2_image_zero_on.png", "joint": "stage2_image_fixed_on.png"}.get(r.cls)
         rows.append(dict(run=r.run, task=r.task, sut=r.sut, cls=r.cls, truth=r.truth, item=r.item,
                          q_seed=s2["seed_question"], q_fail=bp["on"]["text"],
-                         q_wit=bis["text"]["on"]["text"] if "text" in bis and r.cls in ("text", "joint") else None,
+                         q_wit=witness_question(run) if "text" in bis and r.cls in ("text", "joint") else None,
                          img_wit=img_w if img_w and (run / img_w).exists() else None,
                          protect=json.dumps(s["seed_metadata"].get("protect_words", []))))
     return pd.DataFrame(rows)

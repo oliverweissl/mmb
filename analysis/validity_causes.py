@@ -27,7 +27,7 @@ POPULATIONS
 RECONCILIATION with the earlier numbers (C1 2026-12-23, and this file's first version 7d58754)
   - C1 transfer 58.5% vs 23.7% (124/212 vs 33/139): object judged on the NORMALIZED witness, so a pure split or look-alike
     ("ten nis") counts as intact (81 witnesses move from misspelled/split to intact). Under the definitions above:
-    48% vs 28%.
+    48% vs 28%, and 48% vs 26% since the witness questions are read from the canonical trace (witness_text.py).
   - C1 validity 74% "other words changed at all" (151/204) = reworded here, irrespective of the object (identical).
   - C1 validity 56% (114/204): object misspelled on the normalized question AND reworded; pure splits count as intact,
     so it is lower than the misspelled/split-and-reworded share here (124/204 = 61%).

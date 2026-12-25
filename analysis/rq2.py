@@ -27,6 +27,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from rq1 import ROOT, OUT, SUTS, SUT_NAME, TASKS, TASK_NAME, ImageMetrics, chrf, levenshtein, stage2_class  # noqa: E402
+from witness_text import witness_question  # noqa: E402
 
 KINDS = ("split", "lookalike", "misspelled", "reworded")
 KIND_NAME = {"split": "split word", "lookalike": "look-alike char.", "misspelled": "misspelling", "reworded": "reworded"}
@@ -102,7 +103,7 @@ def failure_row(run: Path, im: ImageMetrics) -> dict | None:
         p = run / f"stage2_image_{'zero' if cls == 'image' else 'fixed'}_on.png"
         r["msssim"] = im(im.load(p), rec)[0] if p.exists() else np.nan
     if "text" in bis:
-        q = bis["text"]["on"]["text"]
+        q = witness_question(run)              # the scored question (analysis/witness_text.py)
         r.update(witness_question=q, chrf=chrf(readable(q), s2["seed_question"]),
                  key_intact=key_words_intact(q, meta.get("protect_words", [])), **edit_kinds(q, s2["seed_question"]))
     return r
@@ -305,7 +306,7 @@ def witness_pairs_figure():
             q_off = q_on = s2["seed_question"]
         else:                     # question witness, image clean (codec reconstruction of the seed)
             off = on = np.asarray(Image.open(run / "anchor_recon.png").convert("RGB"))
-            q_off, q_on = b["off"]["text"], b["on"]["text"]
+            q_off, q_on = witness_question(run, side="off"), witness_question(run)
         d = np.abs(on.astype(float) - off.astype(float)).max(2) > 8
         cells = [("passes", off, q_off, s["truth"], False), ("fails", on, q_on, wrong_ans, True), ("difference", None, None, None, None)]
         for j, (title, im, qq, a, wrong) in enumerate(cells):
