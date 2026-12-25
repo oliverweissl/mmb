@@ -1,0 +1,33 @@
+{
+ "failures_in_base": {
+  "mmba": 422,
+  "random": 387
+ },
+ "question_unchanged": {
+  "mmba": 54,
+  "random": 57
+ },
+ "shown_in_paper_left_out": {
+  "mmba": 63,
+  "random": 44
+ },
+ "shown_questions_found": 7,
+ "strata": {
+  "mmba/internvl/invalid": 63,
+  "mmba/internvl/valid": 44,
+  "mmba/ministral/invalid": 53,
+  "mmba/ministral/valid": 45,
+  "mmba/qwen/invalid": 45,
+  "mmba/qwen/valid": 55,
+  "random/internvl/invalid": 62,
+  "random/internvl/valid": 21,
+  "random/ministral/invalid": 57,
+  "random/ministral/valid": 30,
+  "random/qwen/invalid": 93,
+  "random/qwen/valid": 23
+ },
+ "distinct_questions": 198,
+ "seed": 20261225,
+ "per_stratum": 4,
+ "sims": 20000
+}
