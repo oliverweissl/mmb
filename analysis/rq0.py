@@ -2,14 +2,19 @@
 all (w_img, w_txt) pairs.
 
   eff        = sigma(-g_min): the model's two-way preference for the strongest wrong answer at the run's closest approach
-               (0: still sure of the truth, 0.5: decision boundary, > 0.5: flipped)
+               (0: still sure of the truth, 0.5: decision boundary, > 0.5: flipped); axes of the two left panels only
+  drop       = 1 - g_min / g_0: relative margin drop at the closest approach (0: seed, >= 1: flipped); used to select
   real_img   = OpenCLIP bigG cosine of the closest-approach image to the seed; real_txt = chrF++ against the seed question
-  rank realism: each channel's realism as its percentile rank among all runs of that channel (comparable across channels)
-  balanced   = Bayesian Wilcoxon signed-rank BF01 > 3 on eff (paired over task x model x input); BF01 on rank realism
-               is computed too but not used
-  score      = balance score: mean of the four per-pair means eff_img, eff_txt, rank real_img, rank real_txt (0..1)
+Selection rule: the one that fixed the weights of RQ1-RQ3 on 2026-12-04, before those runs (rq0_aux.combinations and
+rq0_aux.select in study/rq0/rq0_aux.py at commit 62748e8; paper commit 82283c0):
+  balanced   = Bayesian Wilcoxon signed-rank BF01 > 3 on drop (paired over task x model x input)
+  front      = balanced pairs on the Pareto front of four medians: drop (capped at 1) and realism of both channels
+  score      = geometric mean of the pair's mean median drop (capped at 1) and mean median realism, each min-max
+               normalised over all pairs
+  selected   = the front pair with the highest score
 
-  PYTHONPATH=. python analysis/rq0.py [paper dir]   # writes <paper>/figures/rq0.pdf; BF01 cache runs/RQ0_ANALYSIS/bf01.csv
+  PYTHONPATH=. python analysis/rq0.py [out dir]   # writes <out>/figures/rq0.pdf (default runs/RQ0_ANALYSIS; pass the
+                                                  # paper dir to export); BF01 cache runs/RQ0_ANALYSIS/bf01.csv
 """
 from __future__ import annotations
 
@@ -26,7 +31,6 @@ import pandas as pd
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from scipy import stats  # noqa: E402
 
 RUNS = Path("runs")
 IMAGE_ROOT, TEXT_ROOT = RUNS / "RQ0_CELLSNAP", RUNS / "RQ0_ORTHO"  # image-only search (cellrand + snap), text-only (MoST)
@@ -97,9 +101,9 @@ def load(root: Path, channel: str) -> pd.DataFrame:
     """One row per run of the channel and tested weight; k = the binary-search step that first tested the weight."""
     fs = glob.glob(str(root / "step*" / "runs.csv"))
     d = pd.concat([pd.read_csv(f).assign(k=int(re.search(r"step(\d+)", f).group(1))) for f in fs], ignore_index=True)
-    d = d[d.channel == channel].sort_values("k").drop_duplicates(KEY + ["weight"]).copy()
+    d = d[d.channel == channel].sort_values("k", kind="stable").drop_duplicates(KEY + ["weight"]).copy()
     d["eff"] = 1 / (1 + np.exp(d.g_min))
-    d["real_rank"] = stats.rankdata(d.real) / len(d)
+    d["drop"] = 1 - d.g_min / d.g0
     order = d.groupby("weight").k.min().sort_values()
     d["step"] = d.weight.map({w: i for i, w in enumerate(order.index)})
     d.attrs["order"] = list(order.index)
@@ -112,7 +116,7 @@ def _bf(args):
 
 
 def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
-    """Every (w_img, w_txt): BF01 on eff and on rank realism (cached), the four means and the score."""
+    """Every (w_img, w_txt): BF01 on drop (cached), the four medians, the Pareto front and the score."""
     C = pd.read_csv(CACHE) if CACHE.exists() else pd.DataFrame(columns=["w_img", "w_txt", "measure", "bf01"])
     rows, todo = [], []
     for wi in im.attrs["order"]:
@@ -120,11 +124,10 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
         for wt in tx.attrs["order"]:
             B = tx[tx.weight == wt].set_index(KEY)
             j = A.index.intersection(B.index)
-            rows.append(dict(w_img=wi, w_txt=wt, n=len(j), eff_img=A.eff[j].mean(), eff_txt=B.eff[j].mean(),
-                             real_img=A.real_rank[j].mean(), real_txt=B.real_rank[j].mean()))
-            for m, col in (("eff", "eff"), ("real", "real_rank")):
-                if not ((C.w_img == wi) & (C.w_txt == wt) & (C.measure == m)).any():
-                    todo.append(((wi, wt, m), A[col][j].to_numpy(), B[col][j].to_numpy()))
+            rows.append(dict(w_img=wi, w_txt=wt, n=len(j), drop_img=A["drop"][j].median(), drop_txt=B["drop"][j].median(),
+                             real_img=A.real[j].median(), real_txt=B.real[j].median()))
+            if not ((C.w_img == wi) & (C.w_txt == wt) & (C.measure == "drop")).any():
+                todo.append(((wi, wt, "drop"), A["drop"][j].to_numpy(), B["drop"][j].to_numpy()))
     if todo:
         with Pool(8) as p:
             res = p.map(_bf, [(k, None, a, b) for k, a, b in todo])
@@ -135,9 +138,20 @@ def pairs(im: pd.DataFrame, tx: pd.DataFrame) -> pd.DataFrame:
     T = pd.DataFrame(rows)
     bf = C.pivot_table(index=["w_img", "w_txt"], columns="measure", values="bf01").add_prefix("bf01_").reset_index()
     T = T.merge(bf, on=["w_img", "w_txt"])
-    T["balanced"] = T.bf01_eff > BF_MIN  # balance on effectiveness only; BF01 on realism kept in pairs.csv
-    T["score"] = T[["eff_img", "eff_txt", "real_img", "real_txt"]].mean(axis=1)
+    T["balanced"] = T.bf01_drop > BF_MIN
+    obj = np.column_stack([T.drop_img.clip(upper=1), T.drop_txt.clip(upper=1), T.real_img, T.real_txt])
+    bal = T.balanced.to_numpy()
+    T["front"] = [bool(bal[i]) and not ((obj[bal] >= obj[i]).all(1) & (obj[bal] > obj[i]).any(1)).any()
+                  for i in range(len(T))]
+    nrm = lambda s: (s - s.min()) / (s.max() - s.min())
+    T["score"] = np.sqrt(nrm(T[["drop_img", "drop_txt"]].mean(axis=1).clip(upper=1))
+                         * nrm(T[["real_img", "real_txt"]].mean(axis=1)))
     return T
+
+
+def select(T: pd.DataFrame) -> pd.Series | None:
+    """The selected pair: the highest score on the Pareto front of the balanced pairs."""
+    return T[T.front].sort_values("score").iloc[-1] if T.front.any() else None
 
 
 # every tested weight in grey, the weight of the selected pair in the colour of its modality (texstyle.CLASS)
@@ -194,7 +208,7 @@ def _panel(ax, d: pd.DataFrame, ylabel: str, title: str, sel: float | None = Non
 def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
     fig = plt.figure(figsize=(7.0, 2.6))
     gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.1], wspace=0.45)
-    best = T[T.balanced].sort_values("score").iloc[-1] if T.balanced.any() else None
+    best = select(T)
     _panel(fig.add_subplot(gs[0]), im, r"$\mathrm{real}_\mathrm{img}$", "image", None if best is None else best.w_img, CLASS["image"])
     _panel(fig.add_subplot(gs[1]), tx, r"$\mathrm{real}_\mathrm{txt}$", "question", None if best is None else best.w_txt, CLASS["text"])
     ax = fig.add_subplot(gs[2])
@@ -202,7 +216,6 @@ def figure(im: pd.DataFrame, tx: pd.DataFrame, T: pd.DataFrame):
     S = T.pivot(index="w_txt", columns="w_img", values="score").loc[wt, wi].to_numpy()
     B = T.pivot(index="w_txt", columns="w_img", values="balanced").loc[wt, wi].to_numpy().astype(bool)
     h = ax.imshow(np.where(B, S, np.nan), cmap=HEAT, origin="lower", aspect="auto")  # unbalanced: no colour
-    best = T[T.balanced].sort_values("score").iloc[-1] if T.balanced.any() else None
     for a in range(len(wi)):
         for b in range(len(wt)):
             if B[b, a]:
@@ -232,9 +245,15 @@ def main(paper: Path) -> None:
     fig.savefig(CACHE.parent / "rq0.png", dpi=130, bbox_inches="tight")
     T.to_csv(CACHE.parent / "pairs.csv", index=False)
     print(T.sort_values("score", ascending=False).round(3).to_string(index=False))
-    print("balanced:", int(T.balanced.sum()), "of", len(T), "| highest score among balanced:",
+    print("balanced:", int(T.balanced.sum()), "of", len(T), "| front:", int(T.front.sum()), "| selected:",
           None if best is None else (best.w_img, best.w_txt, round(best.score, 3)))
+    if best is not None:
+        for ch, d, w in (("image", im, best.w_img), ("question", tx, best.w_txt)):
+            g = d[d.weight == w]
+            print(f"{ch}-only at w={w:g}: n={len(g)} median eff {g.eff.median():.3f}, drop {g['drop'].median():.3f}, "
+                  f"realism {g.real.median():.3f}; flipped {int(g.crossed.sum())}/{len(g)}")
+        print(f"BF01 of the selected pair on drop: {best.bf01_drop:.2f}")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path("../6af72b4ebb77bd75e414baf7"))
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else CACHE.parent)
