@@ -47,7 +47,12 @@ def witness(f: dict) -> tuple[Image.Image, str, float]:
     rp = Path(f["run"])
     b = next(x for x in json.loads((rp / "stage2_isolation.json").read_text())["bisections"]
              if x["part"] == f["cls"] and x["other"] == "zero" and x["confirmed"])
-    return Image.open(rp / f"stage2_{f['cls']}_zero_on.png").convert("RGB"), b["on"]["text"], float(b["on"]["g"])
+    # the question that was scored: canonical trace, not b["on"]["text"], which holds the passing question in 4 of the 530
+    # question witnesses (2 text-driven, 2 joint, all POPE)
+    t = pd.read_parquet(rp / "canonical_trace.parquet")
+    w = t[t.stage == f"stage2_bisect_{f['cls']}_zero_witness"].iloc[0]
+    assert abs(float(w.g) - float(b["on"]["g"])) <= TOL, rp
+    return Image.open(rp / f"stage2_{f['cls']}_zero_on.png").convert("RGB"), w.decoded_text, float(b["on"]["g"])
 
 
 def run(only: str, limit: int | None) -> None:
