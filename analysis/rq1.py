@@ -27,6 +27,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from witness_text import failing_question  # noqa: E402
 
 ROOT = Path("runs/RQ1")
 OUT = ROOT / "analysis"
@@ -101,8 +102,9 @@ def run_row(run: Path, im: ImageMetrics) -> dict:
     r["msssim_recon"], r["rmse_recon"] = im(a_on, rec)
     r["msssim_pair"], r["rmse_pair"] = im(a_on, a_off)
     q0 = bp.get("seed_question") or ""
-    r["chrf_seed"], r["lev_seed"] = chrf(on["text"], q0), levenshtein(on["text"], q0)
-    r["chrf_pair"], r["lev_pair"] = chrf(on["text"], off["text"]), levenshtein(on["text"], off["text"])
+    q_on = failing_question(run)               # as scored; the stored text is rendered again (witness_text.py)
+    r["chrf_seed"], r["lev_seed"] = chrf(q_on, q0), levenshtein(q_on, q0)
+    r["chrf_pair"], r["lev_pair"] = chrf(q_on, off["text"]), levenshtein(q_on, off["text"])
     x, lo, hi = np.asarray(on["genotype"], float), np.asarray(s["xl"], float), np.asarray(s["xu"], float)
     xmax = np.maximum(np.abs(lo), np.abs(hi))
     for name, (i, j) in (("img", s["image_slice"]), ("txt", s["text_slice"])):

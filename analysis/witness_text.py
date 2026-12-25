@@ -44,6 +44,13 @@ def witness_question(run, part: str = "text", side: str = "on") -> str:
     return scored_witness(run, part, side).decoded_text
 
 
+def failing_question(run) -> str:
+    """The question of the failing input x-, as scored in stage 2 (third row of stage2_classify). In RQ1 it always equals
+    stage1_boundary_pair.json on.text; in RQ1_RANDOM that stored text is wrong for 3 of 606 failures."""
+    t = pd.read_parquet(Path(run) / "canonical_trace.parquet")
+    return t[t.stage == "stage2_classify"].decoded_text.iloc[2]
+
+
 def check() -> None:
     rows = []
     for p in sorted(glob.glob(str(ROOT / "runs" / "*" / "*" / "*" / "stage2_isolation.json"))):

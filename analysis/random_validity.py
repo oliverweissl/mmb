@@ -38,6 +38,7 @@ from scipy.stats import binomtest  # noqa: E402
 
 sys.path.insert(0, "analysis")
 import oracles  # noqa: E402
+from witness_text import failing_question  # noqa: E402
 from baseline import holm  # noqa: E402
 from rq1 import SUTS, TASKS, wilson  # noqa: E402
 
@@ -55,10 +56,9 @@ def rows() -> tuple[pd.DataFrame, pd.DataFrame]:
         for r in p[p[f"found_{a}"].astype(bool)].itertuples():
             run = Path(getattr(r, f"run_{a}"))
             s = json.loads((run / "stats.json").read_text())
-            bp = json.loads((run / "stage1_boundary_pair.json").read_text())
             fails.append(dict(arm=a, task=r.task, sut=r.sut, item=r.item, run=str(run), truth=s["truth"],
                               q_seed=s["seed_metadata"]["prompt_template"] if r.task == "pope" else s["prompt_template"],
-                              q_fail=bp["on"]["text"], q_wit=None, img_wit=None,
+                              q_fail=failing_question(run), q_wit=None, img_wit=None,
                               protect=json.dumps(s["seed_metadata"].get("protect_words", []))))
     return p, pd.DataFrame(fails)
 
