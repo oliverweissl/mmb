@@ -52,7 +52,7 @@ from rq1 import OUT, SUTS  # noqa: E402
 from transfer import failures, margin, ministral_dates, model_id  # noqa: E402
 
 CSV = OUT / "remedy.csv"
-BAD_CPUS = {6, 7}   # physical core 12 of this workstation's i9-13900KF segfaults processes (hardware); never run there
+BAD_CPUS = {4, 5, 6, 7}   # these cores of this workstation's i9-13900KF segfault processes (hardware); never run there
 
 
 def avoid_bad_cpus() -> None:
