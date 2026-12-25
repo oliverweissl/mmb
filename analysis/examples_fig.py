@@ -7,7 +7,7 @@ margin g_txt must be < 0, i.e. confidence in the wrong answer > 0.5, asserted);
 changed pixels of the failing image shaded black (|on - seed| > 8 in any channel, as in rq2_witness_pairs; widened only
 when they cover at most 10% of the image, so large changes do not hide the image); edits of the question underlined (rq2.marked); answers as badges (grey = correct, red = wrong, red frame
 on the wrongly answered input); above the panel its letter (a)-(d) in paper order (no internal codes), the model and task, the failure class (class colour) and the triage
-verdict (actionable = valid and stable; fragile = valid, repaired by a control; invalid = the oracle rejects the input).
+verdict (actionable = valid and stable; flaky = valid, repaired by a control; invalid = the oracle rejects the input).
 
 Writes runs/RQ1/analysis/rq_examples.pdf and .png only (not into the paper).
 
@@ -35,11 +35,11 @@ from rq2 import CLS_NAME, _badge, marked  # noqa: E402
 
 SUT_NAME = {"qwen": "Qwen3.5-4B", "internvl": "InternVL3.5-4B", "ministral": "Ministral-3-3B"}
 TASK_NAME = {"imagenet": "ImageNet", "pope": "POPE"}
-VERDICT = {"E1": "actionable", "E2": "fragile", "E3": "fragile", "E4": "invalid"}   # asserted against the data below
+VERDICT = {"E1": "actionable", "E2": "flaky", "E3": "flaky", "E4": "invalid"}   # asserted against the data below
 
 
 def verdict(valid: bool, stable: bool) -> str:
-    return "invalid" if not valid else ("actionable" if stable else "fragile")
+    return "invalid" if not valid else ("actionable" if stable else "flaky")
 
 
 def figure():
