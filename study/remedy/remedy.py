@@ -56,7 +56,7 @@ BAD_CPUS = {4, 5, 6, 7}   # these cores of this workstation's i9-13900KF segfaul
 
 
 def avoid_bad_cpus() -> None:
-    """Pin this process (and the threads/children it starts) off BAD_CPUS; same as launching with taskset -c 0-5,8-31."""
+    """Pin this process (and the threads/children it starts) off BAD_CPUS; same as launching with taskset -c 0-3,8-31."""
     ok = os.sched_getaffinity(0) - BAD_CPUS
     if ok:
         os.sched_setaffinity(0, ok)
