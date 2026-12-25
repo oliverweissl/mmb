@@ -1,0 +1,49 @@
+Labeller 1 against the oracle
+  all (48 pairs)
+    sheet        agreement 58% [44, 71] | kappa 0.17 [-0.11, 0.44] | wrongly rejected 50% [31, 69] | wrongly accepted 33% [18, 53]
+    original mix agreement 65% [48, 79] | kappa 0.31 [0.02, 0.58] | wrongly rejected 41% [21, 63] | wrongly accepted 25% [10, 50]
+  mmba (24 pairs)
+    sheet        agreement 50% [31, 69] | kappa 0.00 [-0.37, 0.37] | wrongly rejected 67% [39, 86] | wrongly accepted 33% [14, 61]
+    original mix agreement 67% [42, 85] | kappa 0.35 [-0.20, 0.67] | wrongly rejected 41% [14, 75] | wrongly accepted 23% [7, 55]
+  random (24 pairs)
+    sheet        agreement 67% [47, 82] | kappa 0.33 [-0.08, 0.67] | wrongly rejected 33% [14, 61] | wrongly accepted 33% [14, 61]
+    original mix agreement 62% [39, 81] | kappa 0.23 [-0.09, 0.67] | wrongly rejected 40% [18, 68] | wrongly accepted 30% [10, 62]
+  agreement, mmba vs random: 12/24 vs 16/24, Fisher p = 0.38
+  wrongly rejected, mmba vs random: 8/12 vs 4/12, Fisher p = 0.22
+  wrongly accepted, mmba vs random: 4/12 vs 4/12, Fisher p = 1
+  mmba: the question keeps its meaning in 64% of all POPE failures by the labels, 54% by the oracle (weighted, question only)
+  random: the question keeps its meaning in 55% of all POPE failures by the labels, 37% by the oracle (weighted, question only)
+  without pairs that look identical (47 pairs)
+    sheet        agreement 57% [43, 70] | kappa 0.15 [-0.14, 0.41] | wrongly rejected 50% [31, 69] | wrongly accepted 35% [19, 55]
+    original mix agreement 64% [47, 79] | kappa 0.30 [-0.00, 0.57] | wrongly rejected 41% [21, 63] | wrongly accepted 26% [11, 51]
+  lenient rule (48 pairs)
+    sheet        agreement 58% [44, 71] | kappa 0.14 [-0.14, 0.42] | wrongly rejected 50% [30, 70] | wrongly accepted 36% [21, 54]
+    original mix agreement 63% [46, 78] | kappa 0.27 [-0.05, 0.55] | wrongly rejected 41% [20, 66] | wrongly accepted 32% [16, 54]
+  rule with one typo in 3-letter words (48 pairs)
+    sheet        agreement 56% [42, 69] | kappa 0.12 [-0.16, 0.40] | wrongly rejected 52% [33, 71] | wrongly accepted 36% [20, 55]
+    original mix agreement 56% [39, 72] | kappa 0.13 [-0.20, 0.48] | wrongly rejected 47% [27, 68] | wrongly accepted 39% [18, 65]
+Labeller 2 against the oracle
+  all (48 pairs)
+    sheet        agreement 54% [40, 67] | kappa 0.08 [-0.19, 0.35] | wrongly rejected 58% [39, 76] | wrongly accepted 33% [18, 53]
+    original mix agreement 57% [40, 72] | kappa 0.16 [-0.14, 0.44] | wrongly rejected 50% [28, 71] | wrongly accepted 32% [15, 56]
+  mmba (24 pairs)
+    sheet        agreement 50% [31, 69] | kappa 0.00 [-0.37, 0.37] | wrongly rejected 67% [39, 86] | wrongly accepted 33% [14, 61]
+    original mix agreement 64% [39, 83] | kappa 0.29 [-0.26, 0.63] | wrongly rejected 45% [17, 77] | wrongly accepted 25% [8, 57]
+  random (24 pairs)
+    sheet        agreement 58% [39, 76] | kappa 0.17 [-0.25, 0.57] | wrongly rejected 50% [25, 75] | wrongly accepted 33% [14, 61]
+    original mix agreement 49% [28, 70] | kappa 0.00 [-0.31, 0.40] | wrongly rejected 53% [27, 78] | wrongly accepted 46% [20, 75]
+  agreement, mmba vs random: 12/24 vs 14/24, Fisher p = 0.772
+  wrongly rejected, mmba vs random: 8/12 vs 6/12, Fisher p = 0.68
+  wrongly accepted, mmba vs random: 4/12 vs 4/12, Fisher p = 1
+  mmba: the question keeps its meaning in 64% of all POPE failures by the labels, 54% by the oracle (weighted, question only)
+  random: the question keeps its meaning in 60% of all POPE failures by the labels, 37% by the oracle (weighted, question only)
+  without pairs that look identical (47 pairs)
+    sheet        agreement 53% [39, 67] | kappa 0.07 [-0.21, 0.35] | wrongly rejected 58% [39, 76] | wrongly accepted 35% [19, 55]
+    original mix agreement 56% [39, 72] | kappa 0.15 [-0.16, 0.43] | wrongly rejected 50% [28, 71] | wrongly accepted 33% [15, 58]
+  lenient rule (48 pairs)
+    sheet        agreement 62% [48, 75] | kappa 0.22 [-0.07, 0.49] | wrongly rejected 50% [30, 70] | wrongly accepted 29% [15, 47]
+    original mix agreement 64% [47, 79] | kappa 0.30 [-0.03, 0.57] | wrongly rejected 43% [22, 67] | wrongly accepted 27% [12, 49]
+  rule with one typo in 3-letter words (48 pairs)
+    sheet        agreement 52% [38, 66] | kappa 0.03 [-0.24, 0.31] | wrongly rejected 61% [41, 78] | wrongly accepted 36% [20, 55]
+    original mix agreement 48% [32, 65] | kappa -0.02 [-0.35, 0.32] | wrongly rejected 58% [36, 77] | wrongly accepted 45% [22, 70]
+Labeller 1 against labeller 2 (48 pairs): agreement 83% [70, 91] | kappa 0.65 [0.42, 0.86]
